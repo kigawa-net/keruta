@@ -46,7 +46,7 @@ jobs:
     if: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
     env:
-      harborUser: robot$kigawa-net
+      harborUser: robot$forgejo-ci
       dir: "./"
       dockerFile: ${{ inputs.dockerFile }}
       name: ${{ inputs.name }}
