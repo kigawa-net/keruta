@@ -26,8 +26,6 @@ jobs:
           MYSQL_DATABASE: keruta_test
           MYSQL_USER: keruta
           MYSQL_PASSWORD: keruta
-        ports:
-          - 3306:3306
         # act は health-retries 分だけ unhealthy を待ってから失敗とみなす。
         # dind のメモリ争奪で mysqld の起動が遅れたとき、10回 (50秒) では
         # 足りず run 2381 (2026-12-06) は5分待っても healthy にならずジョブ
@@ -86,11 +84,12 @@ jobs:
           # 値を使う。act イメージには /usr/bin/google-chrome 等が存在しない。
           CHROME_BIN: ${{ steps.chrome.outputs.chrome-path }}
           FIREFOX_BIN: ${{ steps.firefox.outputs.firefox-path }}
-          # GitHub は `ports: 3306:3306` のホストマッピング経由で localhost に届く。
-          # act (Forgejo の runner) は service を同一ネットワークに置くだけで、
-          # そのマッピングは dind 側に出てジョブコンテナからは届かない。service 名
-          # で到達する必要がある (2026-12-06 実測: localhost 指定で8テストが接続失敗)。
-          TEST_DB_JDBC_URL: ${{ github.server_url == 'https://github.com' && 'jdbc:mysql://localhost:3306/keruta_test' || 'jdbc:mysql://mysql:3306/keruta_test' }}
+          # service はどちらのランナーでもジョブと同じネットワークにあり、
+          # service 名で到達する。`ports` のホストマッピングは act (共有 dind) で
+          # 並列ジョブが同じ 3306 を奪い合って `port is already allocated` に
+          # なる (2026-12-06 keruta run 2393) ので使わない。localhost 指定は
+          # act では届かず8テストが接続失敗した (同日 run 2360)。
+          TEST_DB_JDBC_URL: jdbc:mysql://mysql:3306/keruta_test
           TEST_DB_USERNAME: keruta
           TEST_DB_PASSWORD: keruta
 
