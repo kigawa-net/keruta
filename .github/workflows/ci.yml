@@ -28,11 +28,16 @@ jobs:
           MYSQL_PASSWORD: keruta
         ports:
           - 3306:3306
+        # act は health-retries 分だけ unhealthy を待ってから失敗とみなす。
+        # dind のメモリ争奪で mysqld の起動が遅れたとき、10回 (50秒) では
+        # 足りず run 2381 (2026-12-06) は5分待っても healthy にならずジョブ
+        # 全体が失敗した。30回 (150秒) に広げる。コメントは options の外
+        # に置く (フォールディングスカラーの中では値に混入する)。
         options: >-
           --health-cmd "mysqladmin ping -h localhost -u keruta -pkeruta"
           --health-interval 5s
           --health-timeout 3s
-          --health-retries 10
+          --health-retries 30
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
