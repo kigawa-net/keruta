@@ -33,11 +33,11 @@ on:
         required: false
         type: string
         default: '.spec.template.spec.containers[0].image'
-    secrets:
-      HARBOR_PASS:
-        required: true
-      GIT_TOKEN:
-        required: true
+    # secrets は宣言しない。Forgejo の acts は on.workflow_call.secrets を
+    # "workflow_call only supports keys inputs and outputs" として invalid 扱いに
+    # し、ワークフロー全体を無視する(2026-12-06 実測)。caller が
+    # jobs.<id>.secrets: inherit を渡せば、宣言なしでも secrets.HARBOR_PASS /
+    # secrets.GIT_TOKEN は参照できる(GitHub も同様)。
 
 jobs:
   release:

@@ -10,9 +10,7 @@ on:
 jobs:
   ktcl-k8s:
     uses: ./.github/workflows/release.yml
-    secrets:
-      HARBOR_PASS: ${{ secrets.HARBOR_PASS }}
-      GIT_TOKEN: ${{ secrets.GIT_TOKEN }}
+    secrets: inherit
     with:
       name: ktcl-k8s
       manifestFile: ./keruta/stg/ktcl-k8s.yaml
