@@ -33,17 +33,15 @@ on:
         required: false
         type: string
         default: '.spec.template.spec.containers[0].image'
-    # secrets は宣言しない。Forgejo の acts は on.workflow_call.secrets を
-    # "workflow_call only supports keys inputs and outputs" として invalid 扱いに
-    # し、ワークフロー全体を無視する(2026-12-06 実測)。caller が
-    # jobs.<id>.secrets: inherit を渡せば、宣言なしでも secrets.HARBOR_PASS /
-    # secrets.GIT_TOKEN は参照できる(GitHub も同様)。
 
 jobs:
   release:
+    # Fail closed for pull requests: never publish images or mutate GitOps before merge.
+    # Trusted publish events are a branch push or an explicit workflow dispatch.
+    if: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
     env:
-      harborUser: robot$kigawa-net
+      harborUser: robot$forgejo-ci
       dir: "./"
       dockerFile: ${{ inputs.dockerFile }}
       name: ${{ inputs.name }}
@@ -57,7 +55,7 @@ jobs:
         if: inputs.gradleTask != ''
         with:
           distribution: temurin
-          java-version: 25.0.4+101.0.LTS
+          java-version: 25.0.5+100000002.0.LTS
       - uses: gradle/actions/setup-gradle@v6
         if: inputs.gradleTask != ''
         with:
