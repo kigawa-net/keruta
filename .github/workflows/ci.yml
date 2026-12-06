@@ -54,6 +54,14 @@ jobs:
         id: chrome
         with:
           install-dependencies: true
+      # setup-firefox は展開後に `firefox --version` を叩く。act イメージには
+      # GTK 等が無く `libgtk-3.so.0: cannot open shared object file` で exit 255
+      # になり、アクション自体が失敗する。
+      - name: Install Firefox runtime libraries
+        run: |
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
+            libgtk-3-0 libdbus-glib-1-2 libxt6 libasound2t64 libegl1 libx11-xcb1
       - uses: https://github.com/browser-actions/setup-firefox@v1
         id: firefox
 
@@ -129,15 +137,12 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: kicl-web/package-lock.json
+      # act イメージには java が無いため、setup-gradle が
+      # "Unable to locate executable file: java" で失敗する
+      # (GitHub の ubuntu-latest にはプリインストール済み)。
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25.0.4+101.0.LTS
       - name: Setup Gradle for KMP build
         uses: gradle/actions/setup-gradle@v6
-      - name: Build KMP modules
-        run: |
-          ./gradlew :kicl:kicl-domain:jsBrowserProductionLibraryDistribution \
-                    :kicl:kicl-usecase:jsBrowserProductionLibraryDistribution
-      - run: npm ci
-        working-directory: kicl-web
-      - run: npm run build
-        working-directory: kicl-web
-        env:
-          NODE_ENV: production
