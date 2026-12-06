@@ -81,7 +81,11 @@ jobs:
           # 値を使う。act イメージには /usr/bin/google-chrome 等が存在しない。
           CHROME_BIN: ${{ steps.chrome.outputs.chrome-path }}
           FIREFOX_BIN: ${{ steps.firefox.outputs.firefox-path }}
-          TEST_DB_JDBC_URL: jdbc:mysql://localhost:3306/keruta_test
+          # GitHub は `ports: 3306:3306` のホストマッピング経由で localhost に届く。
+          # act (Forgejo の runner) は service を同一ネットワークに置くだけで、
+          # そのマッピングは dind 側に出てジョブコンテナからは届かない。service 名
+          # で到達する必要がある (2026-12-06 実測: localhost 指定で8テストが接続失敗)。
+          TEST_DB_JDBC_URL: ${{ github.server_url == 'https://github.com' && 'jdbc:mysql://localhost:3306/keruta_test' || 'jdbc:mysql://mysql:3306/keruta_test' }}
           TEST_DB_USERNAME: keruta
           TEST_DB_PASSWORD: keruta
 
