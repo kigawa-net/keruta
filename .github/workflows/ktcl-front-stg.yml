@@ -9,9 +9,7 @@ on:
 jobs:
   ktcl-front:
     uses: ./.github/workflows/release.yml
-    secrets:
-      HARBOR_PASS: ${{ secrets.HARBOR_PASS }}
-      GIT_TOKEN: ${{ secrets.GIT_TOKEN }}
+    secrets: inherit
     with:
       name: ktcl-front
       manifestFile: ./keruta/stg/ktcl-front.yaml
