@@ -40,6 +40,23 @@ jobs:
           distribution: temurin
           java-version: 25.0.4+101.0.LTS
       - uses: gradle/actions/setup-gradle@v6
+
+      # Forgejo の runner は act イメージ (Ubuntu 24.04) を使う。ここには
+      # Android SDK と Chrome/Firefox が無く、firefox/chromium は snap スタブ
+      # なので apt では入らない。GitHub の ubuntu-latest にはプリインストール
+      # されているため GitHub では通っていた。data.forgejo.org のミラーに
+      # android-actions / browser-actions は無い (404) ので、完全 URL で
+      # github.com から取得する (dind からの github.com 疎通は実測済み)。
+      - uses: https://github.com/android-actions/setup-android@v3
+        with:
+          packages: platform-tools platforms;android-36 build-tools;36.0.0
+      - uses: https://github.com/browser-actions/setup-chrome@v1
+        id: chrome
+        with:
+          install-dependencies: true
+      - uses: https://github.com/browser-actions/setup-firefox@v1
+        id: firefox
+
       - name: Gradle cache
         uses: actions/cache@v6
         with:
@@ -52,9 +69,10 @@ jobs:
       - run: ./gradlew test allTests
         env:
           GRADLE_OPTS: -Dorg.gradle.daemon=false -Dorg.gradle.caching=true
-          CHROME_BIN: /usr/bin/google-chrome
-          FIREFOX_BIN: /usr/bin/firefox
-          ANDROID_HOME: /usr/local/lib/android/sdk
+          # setup-android / setup-chrome / setup-firefox が GITHUB_ENV に書き込む
+          # 値を使う。act イメージには /usr/bin/google-chrome 等が存在しない。
+          CHROME_BIN: ${{ steps.chrome.outputs.chrome-path }}
+          FIREFOX_BIN: ${{ steps.firefox.outputs.firefox-path }}
           TEST_DB_JDBC_URL: jdbc:mysql://localhost:3306/keruta_test
           TEST_DB_USERNAME: keruta
           TEST_DB_PASSWORD: keruta
