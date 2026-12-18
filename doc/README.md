@@ -14,6 +14,7 @@
 |---|---|
 | [glossary.md](domain/glossary.md) | Keruta プロジェクト全体の用語集・概念定義 |
 | [kicp.md](domain/kicp.md) | KICP（クロスドメインIDフェデレーションプロトコル）仕様、ユースケース |
+| [kidi-design.md](domain/kidi-design.md) | kidi（分散型ID基盤）全体設計: アーキテクチャ、Identity モデル、プライバシーモデル、実装ロードマップ |
 
 ### 🔄 **usecase/** — フロー・処理ステップ・ユースケース
 
@@ -83,6 +84,7 @@
 - **kicl-web** — ユーザー管理UI（React Router v7 + Kotlin Multiplatform共有ロジック）
 - **kise** — IDサーバー（KICP プロトコル実装、ユーザー管理・認証基盤）
 - **kicp** — クロスドメインIDフェデレーションプロトコル（id連携）
+- **kidi** — 分散型ID基盤（Global ID 空間・仮名ID・Authenticator/Verifier 二層構造。構想中）
 
 ---
 
@@ -107,6 +109,7 @@
 | **kicl-web** | React Router v7 + KMP共有ロジック（ユーザー管理UI） |
 | **kise** | IDサーバー（KICP実装、ユーザー・認証管理） |
 | **ktcl-claudecode** | Claude Code統合クライアント |
+| **kidi** | 分散型ID基盤（構想中、Phase 1 でIDモデル・仮名ID導出を実装） |
 
 ---
 
