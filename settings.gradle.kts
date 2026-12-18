@@ -86,4 +86,8 @@ includeDsl {
         includeIfExists("domain")
         includeIfExists("usecase")
     }
+    includeIfExistsAndGroup("kidi") {
+        includeIfExists("domain")
+        includeIfExists("usecase")
+    }
 }
