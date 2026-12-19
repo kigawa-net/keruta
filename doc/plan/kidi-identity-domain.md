@@ -9,7 +9,7 @@
 - 新規 KMP モジュールグループ `kidi`（`:kidi:kidi-domain` / `:kidi:kidi-usecase`、JVM + JS 対応）を追加する
 - 既存モジュール（kicp 等）のパターンに従う: `Res<T, E>` によるエラーハンドリング、手動 Factory、例外を使わないユースケース、ワイルドカードインポート禁止
 - 仮名IDの導出は `ServiceScopedId = PseudonymDeriver(GlobalId, ApplicationId)` として行う。想定実装は `HMAC-SHA256(鍵=GlobalId, メッセージ=ApplicationId)` だが、**鍵素材を扱う HMAC 実装は本計画に含めない**（Phase 2 で infra 層として実装）
-- Global ID の保持と導出を行うのは **Identity Client**（ユーザー端末上のコンポーネント）。Client は Global ID を取得しない（kidi-design.md §3/§5 の制約）
+- Global ID の保持と導出を行うのは **Identity Client**（ユーザー端末上のコンポーネント）。Client は Global ID を取得しない（kidi-design.md §5/§7 の制約）
 - 本計画ではドメイン層にポート `PseudonymDeriver` を定義し、usecase はポートにのみ依存する。テストは Fake 実装で行う
 - ID 型（GlobalId / ServiceScopedId / SessionId / ApplicationId）は kicp の `IdentityId` と同様の値オブジェクト（@Serializable な data class）とする
 - `Identity` は GlobalId + IdentityKind + CredentialReference のリストで構成する。秘密情報（パスワード、秘密鍵等）は保持しない。Memberships / Permission Bindings は Phase 3 以降で追加する
