@@ -14,7 +14,8 @@
 |---|---|
 | [glossary.md](domain/glossary.md) | Keruta プロジェクト全体の用語集・概念定義 |
 | [kicp.md](domain/kicp.md) | KICP（クロスドメインIDフェデレーションプロトコル）仕様、ユースケース |
-| [kidi-design.md](domain/kidi-design.md) | kidi（分散型ID基盤）全体設計: アーキテクチャ、Identity モデル、プライバシーモデル、実装ロードマップ |
+| [kidi-design.md](domain/kidi-design.md) | kidi（分散型ID基盤）全体設計: アーキテクチャ、事業者モデル、Identity モデル、信頼・プライバシーモデル、実装ロードマップ |
+| [kidi-protocols.md](domain/kidi-protocols.md) | kidi 分散プロトコル: JWT 発行・閾値署名（DKG・エポック・発行フロー）と分散合意（quorum・投票の執行） |
 
 ### 🔄 **usecase/** — フロー・処理ステップ・ユースケース
 
