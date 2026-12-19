@@ -5,9 +5,9 @@
 
 ## 実装方針
 
-Phase 5（ロードマップ「Client（OIDC / OAuth ゲートウェイ、セッション管理）」）として、kidi-design.md §3 の Client 層のうち「アプリケーション管理」「認証要求の受付」「認証フローの制御」「セッション管理」「JWT の受け渡し」をインフラ非依存で実装する。
+Phase 5（ロードマップ「Client（OIDC / OAuth ゲートウェイ、セッション管理）」）として、kidi-design.md §5 の Client 層のうち「アプリケーション管理」「認証要求の受付」「認証フローの制御」「セッション管理」「JWT の受け渡し」をインフラ非依存で実装する。
 
-- **制約の反映**（§3）:
+- **制約の反映**（§5）:
   - 「JWT を発行できない」→ `CompleteAuthenticationUseCase` / `RedeemAuthorizationCodeUseCase` は Verifier Network から受け取った `SignedJwt` を格納・転送するだけ
   - 「認証情報を保持しない」「Global ID を取得しない」→ 本層の入出力に認証情報・GlobalId は存在しない
   - 「単独で認証を確定できない」→ セッションは PENDING（認証待ち）から始め、外部の認証完了を受けたときにだけ COMPLETED になる

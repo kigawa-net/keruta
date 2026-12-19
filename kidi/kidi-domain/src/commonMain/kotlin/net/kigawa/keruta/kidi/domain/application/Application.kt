@@ -5,7 +5,7 @@ import kotlinx.serialization.Serializable
 /**
  * kidi に登録されたアプリケーション（OIDC のクライアント）。
  *
- * applicationId は JWT の aud にも使われる（kidi-design.md §7）。
+ * applicationId は JWT の aud にも使われる（kidi-design.md §10）。
  * 認証フローで使う redirect_uri のホワイトリストを持つ。
  */
 @Serializable

@@ -7,7 +7,7 @@
 
 Phase 4（ロードマップ「JWT 発行（issuer）と閾値署名のポート定義」）として、アプリケーションに渡す JWT のクレーム型・発行ポート・閾値署名ポートと、Issuer ユースケースをインフラ非依存で定義する。
 
-- クレーム型 `KidiJwtClaims` は kidi-design.md §7 の JWT（iss / sub / aud / permissions / iat / exp / jti）をそのまま型にする
+- クレーム型 `KidiJwtClaims` は kidi-design.md §10 の JWT（iss / sub / aud / permissions / iat / exp / jti）をそのまま型にする
   - **iat / exp は JWT 仕様（RFC 7519 NumericDate）に従い秒で保持する**。コードベース内の他型（RevocationRecord 等）は秒ではなく epoch ms を使うため、変換はユースケース内で行い、型の上で秒と明示する
   - Global ID・個人情報はクレームに含めない。sub は ServiceScopedId（仮名ID）
 - ポート:
@@ -55,7 +55,7 @@ kidi/
   - シリアライズ結果のフィールド名が `iss` / `sub` / `aud` / `permissions` / `iat` / `exp` / `jti` であること（トークンの契約）
   - JSON からの往復変換が等価であること
 - `IssueJwtUseCaseTest`（kidi-usecase commonTest、Fake JwtIssuer / JwtIdGenerator）
-  - 設計書 §7 の例の時刻（iat 1797530400 / exp 1797530700）で秒変換されること
+  - 設計書 §10 の例の時刻（iat 1797530400 / exp 1797530700）で秒変換されること
   - iss / sub / aud / permissions / jti が入力どおりの claims になること
   - jti が JwtIdGenerator 由来であること
   - exp が validForMs が1秒未満でも必ず iat より後であること

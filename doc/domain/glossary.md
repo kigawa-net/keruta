@@ -19,7 +19,7 @@ keruta プロジェクトで使用される主要な用語を定義する。
 | ktcl-claudecode | Claude Code 統合モジュール |
 | kise | Keruta ID Server（計画中）。統合認証基盤として機能 |
 | kicp | Keruta ID Client Protocol（Kigawa Identity Cross-domain Protocol）。分散型ID（Decentralized Identity）を利用したクロスドメインIDフェデレーションプロトコル |
-| kidi | Keruta Identity。分散型・プライバシー重視のID基盤。Global ID 空間、Client/Verifier 二層構造、分散 JWT 発行を提供する（[kidi-design.md](kidi-design.md)） |
+| kidi | Keruta Identity。分散型・プライバシー重視のID基盤。Global ID 空間、Client/Verifier 二層構造、分散 JWT 発行を提供する。独立した事業者（Operator）間で信頼・権限・データを分散する（[kidi-design.md](kidi-design.md)） |
 
 ---
 
@@ -92,6 +92,7 @@ keruta プロジェクトで使用される主要な用語を定義する。
 | Client | kidi でアプリケーションを接続する層（旧称: Authenticator）。OIDC/OAuth を提供し、認証情報と GlobalId を保持しない |
 | Verifier | kidi で認証手段（Email/OTP/Passkey/公開鍵/外部連携）を提供するノード |
 | Verifier Network | Verifier の集合体。認証証明の検証・閾値署名による JWT 発行・分散合意を担当する |
+| 事業者（Operator） | kidi ネットワークに独立して参加し、Client・Verifier・Issuer などの機能を運用する組織。権限（投票権・JWT 発行権）は事業者単位で付与され、ノード数では増やせない |
 | PseudonymDeriver | GlobalId と ApplicationId から ServiceScopedId を導出するポート。HMAC 実装は infra 層で提供 |
 
 ---

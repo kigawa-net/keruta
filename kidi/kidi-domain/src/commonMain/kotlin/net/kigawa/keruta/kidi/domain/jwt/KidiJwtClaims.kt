@@ -8,7 +8,7 @@ import kotlinx.serialization.Serializable
  *
  * JWT 仕様（RFC 7519）に従い [issuedAtEpochSec] / [expiresAtEpochSec] は秒（NumericDate）で保持する。
  * Global ID や個人情報は含めない。sub にはサービスごとに異なる仮名ID（ServiceScopedId）を入れる
- * （kidi-design.md §7）。
+ * （kidi-design.md §10）。
  *
  * @param issuer ネットワーク全体で共通の発行者（iss）
  * @param subject サービスごとに異なる仮名ID（sub）
