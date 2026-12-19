@@ -287,7 +287,8 @@ keruta/
 | Phase | 内容 | 状態 |
 |---|---|---|
 | Phase 1 | kidi-domain / kidi-usecase: ID モデル（GlobalId / ServiceScopedId / SessionId / Identity）と仮名ID導出ユースケース | 完了（Forgejo PR #3） |
-| Phase 2 | PseudonymDeriver の HMAC 実装（infra）、GlobalId 生成、Identity Client（クライアントSDK） | 本計画（HMAC 実装・GlobalId 生成）|
+| Phase 2 | PseudonymDeriver の HMAC 実装（infra）、GlobalId 生成、Identity Client（クライアントSDK） | 完了（Forgejo PR #6、HMAC 実装・GlobalId 生成）|
+| Phase 3 | Credential / Identity レジストリのポートとユースケース（登録・参照・失効） | 本計画 |
 | Phase 3 | Credential / Identity レジストリのポートとユースケース（登録・参照・失効） | 未着手 |
 | Phase 4 | JWT 発行（issuer）と閾値署名のポート定義 | 未着手 |
 | Phase 5 | Authenticator（OIDC / OAuth ゲートウェイ、セッション管理） | 未着手 |
