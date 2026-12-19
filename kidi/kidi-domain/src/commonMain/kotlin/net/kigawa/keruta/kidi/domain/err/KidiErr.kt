@@ -23,3 +23,25 @@ class JwtValidityInvalidErr : KidiErr("JWT validity must be positive and exp mus
 class JwtIssueErr(message: String, cause: Throwable? = null) : KidiErr(message, cause)
 
 class ThresholdSignErr(message: String, cause: Throwable? = null) : KidiErr(message, cause)
+
+class ApplicationNameInvalidErr : KidiErr("Application name must not be blank")
+
+class RedirectUriInvalidErr : KidiErr("redirectUri is invalid or not registered")
+
+class ApplicationNotFoundErr : KidiErr("Application not found")
+
+class ApplicationAlreadyExistsErr : KidiErr("Application already exists")
+
+class AuthRequestInvalidErr : KidiErr("Authorization request is invalid")
+
+class SessionIdInvalidErr : KidiErr("sessionId must not be blank")
+
+class AuthorizationCodeInvalidErr : KidiErr("authorizationCode must not be blank")
+
+class AuthSessionNotFoundErr : KidiErr("AuthSession not found")
+
+class AuthSessionExpiredErr : KidiErr("AuthSession has expired")
+
+class AuthSessionNotPendingErr : KidiErr("AuthSession is not pending")
+
+class AuthSessionNotCompletedErr : KidiErr("AuthSession is not completed")
