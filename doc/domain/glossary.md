@@ -95,6 +95,9 @@ keruta プロジェクトで使用される主要な用語を定義する。
 | 事業者（Operator） | kidi ネットワークに独立して参加し、Client・Verifier・Issuer などの機能を運用する組織。権限（投票権・JWT 発行権）は事業者単位で付与され、ノード数では増やせない |
 | VerifierBinding | Identity が保持する「認証手段（credentialId / verifierType）をどの事業者が担当するか」の参照。識別子のみで属性値は持たず、追加・変更・削除はユーザー自身が行う |
 | PseudonymDeriver | GlobalId と ApplicationId から ServiceScopedId を導出するポート。HMAC 実装は infra 層で提供 |
+| 閾値署名（t-of-n） | n 個のうち t 個の部分署名で合成する署名。kidi では n = active 事業者数、t = ⌈2n/3⌉ で、単一事業者が任意の JWT を発行できないようにする（[kidi-protocols.md](kidi-protocols.md) §2） |
+| DKG | Distributed Key Generation（分散鍵生成）。参加者が共同で秘密鍵を生成し、単一の当事者が全体の鍵を知らない状態を作る |
+| エポック | active 事業者の集合の単位。集合が変わると新エポックで DKG をやり直し、JWKS を更新する |
 
 ---
 
