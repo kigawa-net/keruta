@@ -3,6 +3,7 @@ package net.kigawa.keruta.kidi.usecase
 import net.kigawa.keruta.kidi.domain.application.Application
 import net.kigawa.keruta.kidi.domain.application.ApplicationId
 import net.kigawa.keruta.kidi.domain.application.ApplicationRepository
+import net.kigawa.keruta.kidi.domain.credential.CredentialKind
 import net.kigawa.keruta.kidi.domain.err.CredentialAlreadyRevokedErr
 import net.kigawa.keruta.kidi.domain.err.KidiErr
 import net.kigawa.keruta.kidi.domain.identity.GlobalId
@@ -15,6 +16,14 @@ import net.kigawa.keruta.kidi.domain.session.AuthSession
 import net.kigawa.keruta.kidi.domain.session.AuthSessionRepository
 import net.kigawa.keruta.kidi.domain.session.AuthorizationCodeGenerator
 import net.kigawa.keruta.kidi.domain.session.SessionIdGenerator
+import net.kigawa.keruta.kidi.domain.verifier.Challenge
+import net.kigawa.keruta.kidi.domain.verifier.ChallengeCodeGenerator
+import net.kigawa.keruta.kidi.domain.verifier.ChallengeCodeHasher
+import net.kigawa.keruta.kidi.domain.verifier.ChallengeDispatcher
+import net.kigawa.keruta.kidi.domain.verifier.ChallengeId
+import net.kigawa.keruta.kidi.domain.verifier.ChallengeIdGenerator
+import net.kigawa.keruta.kidi.domain.verifier.ChallengeRepository
+import net.kigawa.keruta.kidi.domain.verifier.CredentialIdDeriver
 import net.kigawa.kodel.api.err.Res
 
 /** テスト用のインメモリ実装。永続化は行わず、同一 JVM（メモリ）内でのみ状態を保持する。 */
@@ -87,4 +96,57 @@ internal class FakeSessionIdGenerator(private val value: String = "session-1") :
 /** テスト用。固定の認可コードを返す。 */
 internal class FakeAuthorizationCodeGenerator(private val value: String = "code-1") : AuthorizationCodeGenerator {
     override fun generate(): String = value
+}
+
+/** テスト用のインメモリ実装。 */
+internal class FakeChallengeRepository : ChallengeRepository {
+
+    val saved: MutableMap<String, Challenge> = mutableMapOf()
+
+    override fun save(challenge: Challenge): Res<Unit, KidiErr> {
+        saved[challenge.challengeId.value] = challenge
+        return Res.Ok(Unit)
+    }
+
+    override fun find(challengeId: ChallengeId): Res<Challenge?, KidiErr> = Res.Ok(saved[challengeId.value])
+
+    override fun delete(challengeId: ChallengeId): Res<Unit, KidiErr> {
+        saved.remove(challengeId.value)
+        return Res.Ok(Unit)
+    }
+}
+
+/** テスト用。配信内容を記録し、指定したエラーで失敗させられる。 */
+internal class FakeChallengeDispatcher : ChallengeDispatcher {
+
+    data class Dispatched(val kind: CredentialKind, val destination: String, val code: String)
+
+    val dispatched: MutableList<Dispatched> = mutableListOf()
+    var failWith: KidiErr? = null
+
+    override fun dispatch(kind: CredentialKind, destination: String, code: String): Res<Unit, KidiErr> {
+        failWith?.let { return Res.Err(it) }
+        dispatched += Dispatched(kind, destination, code)
+        return Res.Ok(Unit)
+    }
+}
+
+/** テスト用。固定のコードを返す。 */
+internal class FakeChallengeCodeGenerator(private val value: String = "123456") : ChallengeCodeGenerator {
+    override fun generate(): String = value
+}
+
+/** テスト用。識別可能な形式のハッシュを返す（平文がそのまま現れないよう反転する）。 */
+internal class FakeChallengeCodeHasher : ChallengeCodeHasher {
+    override fun hash(code: String): String = "hash:${code.reversed()}"
+}
+
+/** テスト用。識別可能な形式の credentialId を返す。 */
+internal class FakeCredentialIdDeriver : CredentialIdDeriver {
+    override fun derive(kind: CredentialKind, attribute: String): String = "${kind.name}:$attribute"
+}
+
+/** テスト用。固定の ChallengeId を返す。 */
+internal class FakeChallengeIdGenerator(private val value: String = "challenge-1") : ChallengeIdGenerator {
+    override fun generate(): ChallengeId = ChallengeId(value)
 }
