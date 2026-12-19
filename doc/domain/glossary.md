@@ -19,7 +19,7 @@ keruta プロジェクトで使用される主要な用語を定義する。
 | ktcl-claudecode | Claude Code 統合モジュール |
 | kise | Keruta ID Server（計画中）。統合認証基盤として機能 |
 | kicp | Keruta ID Client Protocol（Kigawa Identity Cross-domain Protocol）。分散型ID（Decentralized Identity）を利用したクロスドメインIDフェデレーションプロトコル |
-| kidi | Keruta Identity。分散型・プライバシー重視のID基盤。Global ID 空間、Authenticator/Verifier 二層構造、分散 JWT 発行を提供する（[kidi-design.md](kidi-design.md)） |
+| kidi | Keruta Identity。分散型・プライバシー重視のID基盤。Global ID 空間、Client/Verifier 二層構造、分散 JWT 発行を提供する（[kidi-design.md](kidi-design.md)） |
 
 ---
 
@@ -83,13 +83,13 @@ keruta プロジェクトで使用される主要な用語を定義する。
 | code_challenge | `BASE64URL(SHA256(verifier))` で生成される PKCE チャレンジ文字列 |
 | RS256 | RSA 2048-bit 署名アルゴリズム。JWT の署名に使用 |
 | LRU Cache | Least Recently Used キャッシュ。JWKS のキャッシュに使用（最大8発行者） |
-| GlobalId | kidi ネットワーク全体で一意の識別子。認証情報を変更しても変化しない。保持するのは Identity Client のみで、アプリケーション・Authenticator には開示しない |
+| GlobalId | kidi ネットワーク全体で一意の識別子。認証情報を変更しても変化しない。保持するのは Identity Client のみで、アプリケーション・Client には開示しない |
 | ServiceScopedId | アプリケーション単位の仮名ID。`PseudonymDeriver(GlobalId, ApplicationId)` で導出され、GlobalId と結び付かない |
 | SessionId | セッション単位の識別子。セッション終了とともに無効化される |
 | ApplicationId | 仮名IDの導出先となるアプリケーションの識別子 |
 | Identity | kidi における主体（User / Organization / Service / Agent / Device / Node）。GlobalId と認証情報の参照を持つ |
-| Identity Client | ユーザー端末上のコンポーネント。GlobalId を保持し、ServiceScopedId を導出して Authenticator に渡す |
-| Authenticator | kidi でアプリケーションを接続する層。OIDC/OAuth を提供し、認証情報と GlobalId を保持しない |
+| Identity Client | ユーザー端末上のコンポーネント。GlobalId を保持し、ServiceScopedId を導出して Client に渡す |
+| Client | kidi でアプリケーションを接続する層（旧称: Authenticator）。OIDC/OAuth を提供し、認証情報と GlobalId を保持しない |
 | Verifier | kidi で認証手段（Email/OTP/Passkey/公開鍵/外部連携）を提供するノード |
 | Verifier Network | Verifier の集合体。認証証明の検証・閾値署名による JWT 発行・分散合意を担当する |
 | PseudonymDeriver | GlobalId と ApplicationId から ServiceScopedId を導出するポート。HMAC 実装は infra 層で提供 |

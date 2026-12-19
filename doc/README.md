@@ -84,7 +84,7 @@
 - **kicl-web** — ユーザー管理UI（React Router v7 + Kotlin Multiplatform共有ロジック）
 - **kise** — IDサーバー（KICP プロトコル実装、ユーザー管理・認証基盤）
 - **kicp** — クロスドメインIDフェデレーションプロトコル（id連携）
-- **kidi** — 分散型ID基盤（Global ID 空間・仮名ID・Authenticator/Verifier 二層構造）
+- **kidi** — 分散型ID基盤（Global ID 空間・仮名ID・Client/Verifier 二層構造）
 
 ---
 

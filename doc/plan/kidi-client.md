@@ -1,11 +1,11 @@
-# kidi Authenticator層（アプリケーション管理・認証フロー・セッション管理） 実装計画
+# kidi Client層（アプリケーション管理・認証フロー・セッション管理） 実装計画
 
 対応 Issue: Forgejo #11（https://git.kigawa.net/kigawa-net/keruta/issues/11）
 全体設計: [doc/domain/kidi-design.md](../domain/kidi-design.md)
 
 ## 実装方針
 
-Phase 5（ロードマップ「Authenticator（OIDC / OAuth ゲートウェイ、セッション管理）」）として、kidi-design.md §3 の Authenticator 層のうち「アプリケーション管理」「認証要求の受付」「認証フローの制御」「セッション管理」「JWT の受け渡し」をインフラ非依存で実装する。
+Phase 5（ロードマップ「Client（OIDC / OAuth ゲートウェイ、セッション管理）」）として、kidi-design.md §3 の Client 層のうち「アプリケーション管理」「認証要求の受付」「認証フローの制御」「セッション管理」「JWT の受け渡し」をインフラ非依存で実装する。
 
 - **制約の反映**（§3）:
   - 「JWT を発行できない」→ `CompleteAuthenticationUseCase` / `RedeemAuthorizationCodeUseCase` は Verifier Network から受け取った `SignedJwt` を格納・転送するだけ
@@ -40,7 +40,7 @@ kidi/
 └── kidi-usecase/
     ├── src/commonMain/kotlin/net/kigawa/keruta/kidi/usecase/
     │   ├── application/RegisterApplicationUseCase.kt
-    │   └── authenticator/
+    │   └── client/
     │       ├── StartAuthenticationUseCase.kt
     │       ├── CompleteAuthenticationUseCase.kt
     │       └── RedeemAuthorizationCodeUseCase.kt
@@ -48,7 +48,7 @@ kidi/
         ├── Fakes.kt                          # 追記: FakeApplicationRepository / FakeAuthSessionRepository /
         │                                      #        FakeSessionIdGenerator / FakeAuthorizationCodeGenerator
         ├── application/RegisterApplicationUseCaseTest.kt
-        └── authenticator/
+        └── client/
             ├── StartAuthenticationUseCaseTest.kt
             ├── CompleteAuthenticationUseCaseTest.kt
             └── RedeemAuthorizationCodeUseCaseTest.kt

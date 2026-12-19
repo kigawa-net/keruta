@@ -1,4 +1,4 @@
-package net.kigawa.keruta.kidi.usecase.authenticator
+package net.kigawa.keruta.kidi.usecase.client
 
 import net.kigawa.keruta.kidi.domain.err.AuthSessionExpiredErr
 import net.kigawa.keruta.kidi.domain.err.AuthSessionNotFoundErr
@@ -16,7 +16,7 @@ import net.kigawa.kodel.api.err.Res
 /**
  * 認証完了を処理する。
  *
- * Verifier Network で認証が完了し、JWT が Authenticator に渡ってきたことを
+ * Verifier Network で認証が完了し、JWT が Client に渡ってきたことを
  * セッションに記録する。JWT の発行は Verifier Network の責務であり、
  * 本ユースケースは受け取った [SignedJwt] を格納するだけである
  * （kidi-design.md §3 の制約「JWT を発行できない」）。

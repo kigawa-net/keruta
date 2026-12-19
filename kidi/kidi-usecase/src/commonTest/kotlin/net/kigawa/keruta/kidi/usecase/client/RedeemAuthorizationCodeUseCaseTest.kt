@@ -1,4 +1,4 @@
-package net.kigawa.keruta.kidi.usecase.authenticator
+package net.kigawa.keruta.kidi.usecase.client
 
 import kotlinx.coroutines.test.runTest
 import net.kigawa.keruta.kidi.domain.application.ApplicationId

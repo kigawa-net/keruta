@@ -1,4 +1,4 @@
-package net.kigawa.keruta.kidi.usecase.authenticator
+package net.kigawa.keruta.kidi.usecase.client
 
 import net.kigawa.keruta.kidi.domain.err.AuthSessionExpiredErr
 import net.kigawa.keruta.kidi.domain.err.AuthSessionNotCompletedErr
@@ -14,7 +14,7 @@ import net.kigawa.kodel.api.err.Res
  * 認可コードを JWT に交換する（OAuth のトークンエンドポイントに相当）。
  *
  * 1回限りで、交換後にセッションは削除される（リプレイ防止）。
- * 返す JWT は Verifier Network が発行したものであり、Authenticator は
+ * 返す JWT は Verifier Network が発行したものであり、Client は
  * 受け渡しのみを行う（kidi-design.md §3 の制約）。
  */
 data class RedeemAuthorizationCodeInput(

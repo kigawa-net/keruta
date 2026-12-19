@@ -6,10 +6,10 @@ import net.kigawa.keruta.kidi.domain.identity.SessionId
 import net.kigawa.keruta.kidi.domain.jwt.SignedJwt
 
 /**
- * Authenticator の認証セッション。
+ * Client の認証セッション。
  *
  * 認証要求の受付（PENDING）から認証完了（COMPLETED）までの状態を保持する。
- * JWT は Verifier Network から受け取ったものを格納するだけで、Authenticator 自身は発行しない
+ * JWT は Verifier Network から受け取ったものを格納するだけで、Client 自身は発行しない
  * （kidi-design.md §3 の制約）。認可コードは1回限りで、交換後にセッションは消費される。
  *
  * @param sessionId セッション単位の識別子

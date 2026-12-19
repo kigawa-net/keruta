@@ -2,7 +2,7 @@
 
 > **ステータス**: 設計案（2026-12 時点）
 >
-> **確定済みの中核**: グローバルID空間 / Authenticator・Verifier の二層構造 / Verifier Network による JWT 発行 / ユーザーの追跡防止。
+> **確定済みの中核**: グローバルID空間 / Client・Verifier の二層構造 / Verifier Network による JWT 発行 / ユーザーの追跡防止。
 >
 > 具体的な暗号技術、モジュール構成、認証プロトコルは現段階の設計案であり、実装フェーズごとに確定させる。実装フェーズの分割は「11. 実装ロードマップ」を参照。
 
@@ -15,7 +15,7 @@ kidi は、中央管理サーバーを必要としない、プライバシーを
 ネットワーク全体で共通の Identity を管理しながら、特定のユーザーがどのアプリケーションを利用しているか追跡できない構成を目指す。
 
 - グローバルなID空間
-- Authenticator と Verifier の二層構造
+- Client と Verifier の二層構造
 - 分散 JWT 発行
 - 匿名認証
 - 複数の認証方式
@@ -35,9 +35,9 @@ kidi は、中央管理サーバーを必要としない、プライバシーを
 └──────────────────────────┬──────────────────────────────────┘
                            ▼
 ┌─────────────────────────────────────────────────────────────┐
-│                      Authenticator Layer                     │
+│                      Client Layer                     │
 │  ┌──────────────┐ ┌──────────────┐ ┌──────────────┐         │
-│  │Authenticator1│ │Authenticator2│ │Authenticator3│         │
+│  │Client1│ │Client2│ │Client3│         │
 │  └──────────────┘ └──────────────┘ └──────────────┘         │
 │  Application Registry / Session Management /                 │
 │  Authentication Flow / OIDC Gateway                          │
@@ -65,7 +65,7 @@ kidi は、中央管理サーバーを必要としない、プライバシーを
 
 ---
 
-## 3. Authenticator
+## 3. Client
 
 アプリケーションと kidi を接続するインターフェース層。
 
@@ -88,8 +88,8 @@ kidi は、中央管理サーバーを必要としない、プライバシーを
 
 ### Identity Client との関係
 
-Global ID の保持と ServiceScopedId の導出は **Identity Client**（ユーザー端末上のコンポーネント）の責務であり、Authenticator の責務ではない（§5 参照）。
-Authenticator は導出済みの ServiceScopedId と認証要求のみを受け取る。
+Global ID の保持と ServiceScopedId の導出は **Identity Client**（ユーザー端末上のコンポーネント）の責務であり、Client の責務ではない（§5 参照）。
+Client は導出済みの ServiceScopedId と認証要求のみを受け取る。
 
 ---
 
@@ -154,8 +154,8 @@ Identity が保持するのは識別子（GlobalId・credentialId 等）のみ�
 | ID | スコープ | 保持者 |
 |---|---|---|
 | Global ID | kidi ネットワーク全体 | Identity Client（ユーザー端末） |
-| Service-scoped ID | アプリケーション単位 | Identity Client → Authenticator（導出済みのみ） |
-| Session ID | セッション単位 | Authenticator |
+| Service-scoped ID | アプリケーション単位 | Identity Client → Client（導出済みのみ） |
+| Session ID | セッション単位 | Client |
 
 アプリケーションには Global ID ではなく、サービス固有の仮名ID（Service-scoped ID）を公開する。
 
@@ -164,8 +164,8 @@ Identity が保持するのは識別子（GlobalId・credentialId 等）のみ�
 仮名IDの導出は `ServiceScopedId = PseudonymDeriver(GlobalId, ApplicationId)` として行う。
 想定実装は `HMAC-SHA256(鍵=GlobalId, メッセージ=ApplicationId)`（Phase 2）。
 
-**Global ID を保持し導出を行うのは Identity Client**（ユーザー端末上のコンポーネント。クライアントSDKとして提供）であり、Authenticator は Global ID を取得しない（§3 の制約）。
-Identity Client は導出済みの ServiceScopedId のみを Authenticator へ渡す。
+**Global ID を保持し導出を行うのは Identity Client**（ユーザー端末上のコンポーネント。クライアントSDKとして提供）であり、Client は Global ID を取得しない（§3 の制約）。
+Identity Client は導出済みの ServiceScopedId のみを Client へ渡す。
 この構成により、ネットワーク側どのノードにも Global ID は開示されない。
 
 ---
@@ -173,7 +173,7 @@ Identity Client は導出済みの ServiceScopedId のみを Authenticator へ�
 ## 6. 認証フロー
 
 ```
-User            Identity Client   Application   Authenticator      Verifier Network
+User            Identity Client   Application   Client      Verifier Network
  │ ログイン          │                │              │                    │
  │─────────────────▶│ ServiceScopedId│              │                    │
  │                  │ 導出           │              │                    │
@@ -240,7 +240,7 @@ kidi のどの層でも、永続状態に保持してよいのは**認証の識�
 |---|---|---|
 | Application | サービス固有のID・許可された属性 | Global ID |
 | Identity Client | Global ID・各アプリの ServiceScopedId（導出済み） | 認証情報の内部（Verifier 側） |
-| Authenticator | 利用先アプリケーション・セッション | 認証情報・Global ID |
+| Client | 利用先アプリケーション・セッション | 認証情報・Global ID |
 | Verifier | 自身が担当する認証情報 | 利用先アプリケーション |
 | JWT Issuer | 匿名認証証明・サービス固有のID | Global ID |
 
@@ -281,7 +281,7 @@ keruta/
 ├── kidi/                      # 分散型ID基盤の本体（本設計の実装）
 │   ├── kidi-domain/           # ID モデル・仮名ID導出ポート（Phase 1〜）
 │   ├── kidi-usecase/          # 仮名ID導出等のユースケース（Phase 1〜）
-│   ├── authenticator/         # OIDC / OAuth ゲートウェイ（将来）
+│   ├── client/         # OIDC / OAuth ゲートウェイ（将来）
 │   ├── verifier/              # email / otp / passkey / public-key（将来）
 │   ├── issuer/                # JWT 発行・閾値署名（将来）
 │   ├── privacy/               # 匿名資格情報・ZKP・仮名（将来）
@@ -303,10 +303,7 @@ keruta/
 | Phase 2 | PseudonymDeriver の HMAC 実装（infra）、GlobalId 生成、Identity Client（クライアントSDK） | 完了（Forgejo PR #6、HMAC 実装・GlobalId 生成）|
 | Phase 3 | Credential / Identity レジストリのポートとユースケース（登録・参照・失効） | 完了（Forgejo PR #8）|
 | Phase 4 | JWT 発行（issuer）と閾値署名のポート定義 | 完了（Forgejo PR #10）|
-| Phase 5 | Authenticator（OIDC / OAuth ゲートウェイ、セッション管理） | 本計画 |
-| Phase 3 | Credential / Identity レジストリのポートとユースケース（登録・参照・失効） | 未着手 |
-| Phase 4 | JWT 発行（issuer）と閾値署名のポート定義 | 未着手 |
-| Phase 5 | Authenticator（OIDC / OAuth ゲートウェイ、セッション管理） | 未着手 |
+| Phase 5 | Client（OIDC / OAuth ゲートウェイ、セッション管理） | 完了（Forgejo PR #12）|
 | Phase 6 | Verifier 実装（email / otp / passkey / public-key / external） | 未着手 |
 | Phase 7 | 匿名資格情報・ZKP・選択的属性開示（privacy） | 未着手 |
 | Phase 8 | P2P ネットワーク・分散合意・ノード管理（network） | 未着手 |
@@ -316,14 +313,14 @@ keruta/
 ## 12. 既存モジュールとの関係
 
 - **kise / kicp**: 中央 idServer 間のフェデレーション（`IdentityId("{issuer}:{subject}")`）。kidi における External Verifier 連携の候補。kicp の IdentityId は中央サーバー前提の識別子であり、kidi の GlobalId とは別物。対応関係は Phase 6 で検討する。
-- **kicl / kicl-web**: kidi 対応のクライアント（Identity Client / Authenticator SDK の利用者）候補。
+- **kicl / kicl-web**: kidi 対応のクライアント（Identity Client / Client SDK の利用者）候補。
 
 ---
 
 ## 13. 今後の設計項目
 
 - Identity の生成・登録方法
-- Authenticator の参加条件
+- Client の参加条件
 - Verifier の参加条件
 - Identity と Verifier の関連付け
 - 複数の認証手段を組み合わせる方法
