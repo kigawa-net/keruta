@@ -465,12 +465,8 @@ keruta/
 
 ## 18. 今後の設計項目
 
-- Identity の生成・登録方法
 - Client の参加条件
 - Verifier の参加条件
-- Identity と Verifier の関連付け
-- 複数の認証手段を組み合わせる方法
 - 匿名認証証明プロトコル
-- アカウント復旧・認証情報の失効
 
-> 事業者単位の投票権（§3「事業者単位の投票権」）、Verifier の選択制（§8「Verifier の選択制」）、事業者の兼任条件（§11「兼任条件」）は詳細を規定済み。JWT 発行・閾値署名プロトコルと分散合意アルゴリズムは [kidi-protocols.md](kidi-protocols.md) に規定した。実装時の検証項目は各節と Phase 7 を参照。
+> 事業者単位の投票権（§3「事業者単位の投票権」）、Verifier の選択制（§8「Verifier の選択制」）、事業者の兼任条件（§11「兼任条件」）は詳細を規定済み。JWT 発行・閾値署名プロトコルと分散合意アルゴリズムは [kidi-protocols.md](kidi-protocols.md)、Identity の生成・登録・認証手段・復旧・失効は [kidi-identity-lifecycle.md](kidi-identity-lifecycle.md) に規定した。実装時の検証項目は各節と Phase 7 を参照。
