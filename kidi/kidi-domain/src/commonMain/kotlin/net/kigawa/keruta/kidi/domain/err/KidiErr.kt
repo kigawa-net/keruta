@@ -15,3 +15,11 @@ class CredentialAlreadyRegisteredErr : KidiErr("Credential already registered")
 class CredentialNotFoundErr : KidiErr("Credential not found")
 
 class CredentialAlreadyRevokedErr : KidiErr("Credential already revoked")
+
+class ServiceScopedIdInvalidErr : KidiErr("ServiceScopedId must not be blank")
+
+class JwtValidityInvalidErr : KidiErr("JWT validity must be positive and exp must be after iat")
+
+class JwtIssueErr(message: String, cause: Throwable? = null) : KidiErr(message, cause)
+
+class ThresholdSignErr(message: String, cause: Throwable? = null) : KidiErr(message, cause)
