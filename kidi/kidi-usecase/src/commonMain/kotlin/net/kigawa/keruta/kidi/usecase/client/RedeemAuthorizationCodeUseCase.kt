@@ -15,7 +15,7 @@ import net.kigawa.kodel.api.err.Res
  *
  * 1回限りで、交換後にセッションは削除される（リプレイ防止）。
  * 返す JWT は Verifier Network が発行したものであり、Client は
- * 受け渡しのみを行う（kidi-design.md §3 の制約）。
+ * 受け渡しのみを行う（kidi-design.md §5 の制約）。
  */
 data class RedeemAuthorizationCodeInput(
     val authorizationCode: String,

@@ -10,7 +10,7 @@ import net.kigawa.keruta.kidi.domain.jwt.SignedJwt
  *
  * 認証要求の受付（PENDING）から認証完了（COMPLETED）までの状態を保持する。
  * JWT は Verifier Network から受け取ったものを格納するだけで、Client 自身は発行しない
- * （kidi-design.md §3 の制約）。認可コードは1回限りで、交換後にセッションは消費される。
+ * （kidi-design.md §5 の制約）。認可コードは1回限りで、交換後にセッションは消費される。
  *
  * @param sessionId セッション単位の識別子
  * @param applicationId 認証要求を出したアプリケーション

@@ -19,7 +19,7 @@ import net.kigawa.kodel.api.err.Res
  * 登録アプリケーションの存在と redirect_uri の登録済みを検証し、
  * PENDING 状態のセッションを返す。このあとはユーザーの認証を
  * Verifier Network で行い、[CompleteAuthenticationUseCase] で完了させる
- * （kidi-design.md §3 の制約どおり、Client は認証を確定しない）。
+ * （kidi-design.md §5 の制約どおり、Client は認証を確定しない）。
  */
 data class StartAuthenticationInput(
     val applicationId: ApplicationId,

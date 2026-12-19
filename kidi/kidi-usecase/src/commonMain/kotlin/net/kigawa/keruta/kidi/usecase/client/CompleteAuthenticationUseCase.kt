@@ -19,7 +19,7 @@ import net.kigawa.kodel.api.err.Res
  * Verifier Network で認証が完了し、JWT が Client に渡ってきたことを
  * セッションに記録する。JWT の発行は Verifier Network の責務であり、
  * 本ユースケースは受け取った [SignedJwt] を格納するだけである
- * （kidi-design.md §3 の制約「JWT を発行できない」）。
+ * （kidi-design.md §5 の制約「JWT を発行できない」）。
  * 同時に1回限りの認可コードを発行し、アプリケーションへのリダイレクトで使う。
  */
 data class CompleteAuthenticationInput(
