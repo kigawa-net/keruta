@@ -93,6 +93,7 @@ keruta プロジェクトで使用される主要な用語を定義する。
 | Verifier | kidi で認証手段（Email/OTP/Passkey/公開鍵/外部連携）を提供するノード |
 | Verifier Network | Verifier の集合体。認証証明の検証・閾値署名による JWT 発行・分散合意を担当する |
 | 事業者（Operator） | kidi ネットワークに独立して参加し、Client・Verifier・Issuer などの機能を運用する組織。権限（投票権・JWT 発行権）は事業者単位で付与され、ノード数では増やせない |
+| VerifierBinding | Identity が保持する「認証手段（credentialId / verifierType）をどの事業者が担当するか」の参照。識別子のみで属性値は持たず、追加・変更・削除はユーザー自身が行う |
 | PseudonymDeriver | GlobalId と ApplicationId から ServiceScopedId を導出するポート。HMAC 実装は infra 層で提供 |
 
 ---
