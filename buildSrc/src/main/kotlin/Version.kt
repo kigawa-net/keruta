@@ -6,6 +6,10 @@ object Version {
     const val JAVA_JWT = "4.6.2"
     const val JWKS_RSA = "0.24.2"
 
+    // Crypto (KotlinCrypto)
+    const val KOTLINCRYPTO_HMAC_SHA2 = "0.8.0"
+    const val KOTLINCRYPTO_CRYPTO_RAND = "0.6.0"
+
     // Kotlinx
     const val KOTLINX_COROUTINES = "1.11.0"
     const val KOTLINX_SERIALIZATION = "1.11.0"
