@@ -45,3 +45,17 @@ class AuthSessionExpiredErr : KidiErr("AuthSession has expired")
 class AuthSessionNotPendingErr : KidiErr("AuthSession is not pending")
 
 class AuthSessionNotCompletedErr : KidiErr("AuthSession is not completed")
+
+class VerifierKindUnsupportedErr(kind: Any) : KidiErr("Verifier kind $kind is not supported yet")
+
+class VerifierTargetInvalidErr : KidiErr("verifier target must not be blank")
+
+class ChallengeValidityInvalidErr : KidiErr("challenge validity must be positive")
+
+class ChallengeNotFoundErr : KidiErr("Challenge not found")
+
+class ChallengeExpiredErr : KidiErr("Challenge has expired")
+
+class ChallengeCodeInvalidErr : KidiErr("Challenge code is invalid")
+
+class ChallengeDispatchErr(message: String, cause: Throwable? = null) : KidiErr(message, cause)
