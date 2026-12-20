@@ -12,6 +12,8 @@ import kotlinx.serialization.Serializable
 data class ConsensusState(
     val committed: List<ConsensusLogEntry> = emptyList(),
     val pending: Map<Long, PendingProposal> = emptyMap(),
+    /** 適用済みのシーケンス番号（ApplyConsensusOperationsUseCase が進めるウォーターマーク） */
+    val appliedThrough: Long = 0L,
 ) {
     /** 次に確定するシーケンス番号（1 始まり）。 */
     val nextSequence: Long

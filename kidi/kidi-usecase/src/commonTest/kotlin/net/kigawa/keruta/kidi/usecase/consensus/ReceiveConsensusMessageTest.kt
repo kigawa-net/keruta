@@ -15,6 +15,7 @@ import net.kigawa.keruta.kidi.domain.err.ConsensusOperationPendingErr
 import net.kigawa.keruta.kidi.domain.err.ConsensusSenderNotActiveErr
 import net.kigawa.keruta.kidi.domain.err.ConsensusSequenceInvalidErr
 import net.kigawa.keruta.kidi.domain.err.KidiErr
+import net.kigawa.keruta.kidi.domain.operator.Operator
 import net.kigawa.keruta.kidi.usecase.FakeConsensusStateRepository
 import net.kigawa.keruta.kidi.usecase.FakeConsensusTransport
 import net.kigawa.keruta.kidi.usecase.FakeOperatorRegistry
@@ -27,7 +28,7 @@ import kotlin.test.fail
 class ReceiveConsensusMessageTest {
 
     private val active = setOf("op-a", "op-b", "op-c", "op-d")
-    private val operation = RegisterOperator("op-e")
+    private val operation = RegisterOperator(Operator(id = "op-e", publicKey = "pk-op-e"))
 
     private val stateRepository = FakeConsensusStateRepository()
     private val transport = FakeConsensusTransport()

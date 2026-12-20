@@ -7,14 +7,20 @@ import net.kigawa.keruta.kidi.domain.consensus.ConsensusMessage
 import net.kigawa.keruta.kidi.domain.consensus.ConsensusState
 import net.kigawa.keruta.kidi.domain.consensus.ConsensusStateRepository
 import net.kigawa.keruta.kidi.domain.consensus.ConsensusTransport
+import net.kigawa.keruta.kidi.domain.consensus.EpochStore
 import net.kigawa.keruta.kidi.domain.consensus.OperatorRegistry
 import net.kigawa.keruta.kidi.domain.credential.CredentialKind
 import net.kigawa.keruta.kidi.domain.err.CredentialAlreadyRevokedErr
 import net.kigawa.keruta.kidi.domain.err.KidiErr
+import net.kigawa.keruta.kidi.domain.err.OperatorAlreadyExistsErr
+import net.kigawa.keruta.kidi.domain.err.OperatorNotFoundErr
+import net.kigawa.keruta.kidi.domain.err.VerifierBindingConflictErr
 import net.kigawa.keruta.kidi.domain.identity.GlobalId
 import net.kigawa.keruta.kidi.domain.identity.Identity
 import net.kigawa.keruta.kidi.domain.identity.IdentityRepository
 import net.kigawa.keruta.kidi.domain.identity.SessionId
+import net.kigawa.keruta.kidi.domain.operator.Operator
+import net.kigawa.keruta.kidi.domain.operator.OperatorStatus
 import net.kigawa.keruta.kidi.domain.revocation.CredentialRevocationRepository
 import net.kigawa.keruta.kidi.domain.revocation.RevocationRecord
 import net.kigawa.keruta.kidi.domain.session.AuthSession
@@ -38,6 +44,8 @@ import net.kigawa.keruta.kidi.domain.verifier.PublicKeyCredentialRepository
 import net.kigawa.keruta.kidi.domain.verifier.RegistrationChallenge
 import net.kigawa.keruta.kidi.domain.verifier.RegistrationChallengeRepository
 import net.kigawa.keruta.kidi.domain.verifier.SignatureVerifier
+import net.kigawa.keruta.kidi.domain.verifier.VerifierBinding
+import net.kigawa.keruta.kidi.domain.verifier.VerifierBindingRepository
 import net.kigawa.kodel.api.err.Res
 
 /** テスト用のインメモリ実装。永続化は行わず、同一 JVM（メモリ）内でのみ状態を保持する。 */
@@ -279,7 +287,68 @@ internal class FakeConsensusTransport : ConsensusTransport {
     }
 }
 
-/** テスト用。指定した active 事業者集合を返す。 */
-internal class FakeOperatorRegistry(private val active: Set<String>) : OperatorRegistry {
-    override fun activeOperatorIds(): Res<Set<String>, KidiErr> = Res.Ok(active)
+/** テスト用。指定した active 事業者集合を初期登録し、登録・失効を受け付ける。 */
+internal class FakeOperatorRegistry(initialActive: Set<String>) : OperatorRegistry {
+
+    val operators: MutableMap<String, Operator> =
+        initialActive.associateWith { Operator(id = it, publicKey = "pk-$it") }.toMutableMap()
+
+    /** register の失敗を注入する（部分失敗テスト用）。 */
+    var failRegisterWith: KidiErr? = null
+
+    override fun activeOperatorIds(): Res<Set<String>, KidiErr> = Res.Ok(
+        operators.filterValues { it.status == OperatorStatus.ACTIVE }.keys,
+    )
+
+    override fun register(operator: Operator): Res<Unit, KidiErr> {
+        failRegisterWith?.let { return Res.Err(it) }
+        val existing = operators[operator.id]
+        if (existing != null && existing != operator) {
+            return Res.Err(OperatorAlreadyExistsErr())
+        }
+        operators[operator.id] = operator
+        return Res.Ok(Unit)
+    }
+
+    override fun revoke(operatorId: String): Res<Unit, KidiErr> {
+        val existing = operators[operatorId] ?: return Res.Err(OperatorNotFoundErr())
+        operators[operatorId] = existing.copy(status = OperatorStatus.REVOKED)
+        return Res.Ok(Unit)
+    }
+}
+
+/** テスト用のインメモリ実装。 */
+internal class FakeVerifierBindingRepository : VerifierBindingRepository {
+
+    val saved: MutableMap<String, VerifierBinding> = mutableMapOf()
+
+    /** save の失敗を注入する（部分失敗テスト用）。 */
+    var failWith: KidiErr? = null
+
+    override fun save(binding: VerifierBinding): Res<Unit, KidiErr> {
+        failWith?.let { return Res.Err(it) }
+        val existing = saved[binding.credentialId]
+        if (existing != null && existing != binding) {
+            return Res.Err(VerifierBindingConflictErr())
+        }
+        saved[binding.credentialId] = binding
+        return Res.Ok(Unit)
+    }
+
+    override fun find(credentialId: String): Res<VerifierBinding?, KidiErr> = Res.Ok(saved[credentialId])
+}
+
+/** テスト用のインメモリ実装。 */
+internal class FakeEpochStore(initialEpoch: Long = 0L) : EpochStore {
+
+    var epoch: Long = initialEpoch
+
+    override fun current(): Res<Long, KidiErr> = Res.Ok(epoch)
+
+    override fun advanceTo(epoch: Long): Res<Unit, KidiErr> {
+        if (epoch > this.epoch) {
+            this.epoch = epoch
+        }
+        return Res.Ok(Unit)
+    }
 }

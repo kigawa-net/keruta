@@ -11,6 +11,7 @@ import net.kigawa.keruta.kidi.domain.err.ConsensusOperationPendingErr
 import net.kigawa.keruta.kidi.domain.err.ConsensusSenderNotActiveErr
 import net.kigawa.keruta.kidi.domain.err.ConsensusTransportErr
 import net.kigawa.keruta.kidi.domain.err.KidiErr
+import net.kigawa.keruta.kidi.domain.operator.Operator
 import net.kigawa.keruta.kidi.usecase.FakeConsensusStateRepository
 import net.kigawa.keruta.kidi.usecase.FakeConsensusTransport
 import net.kigawa.keruta.kidi.usecase.FakeOperatorRegistry
@@ -31,7 +32,7 @@ class ProposeConsensusOperationTest {
         operatorRegistry = FakeOperatorRegistry(active),
     )
 
-    private val operation = RegisterOperator("op-e")
+    private val operation = RegisterOperator(Operator(id = "op-e", publicKey = "pk-op-e"))
 
     private fun <T> Res<T, KidiErr>.valueOrThrow(): T = when (this) {
         is Res.Ok -> value
