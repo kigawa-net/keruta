@@ -113,3 +113,49 @@ kidi/
   - コードは 6 桁数字（先頭 0 の桁も維持）
 
 検証コマンド: `env JAVA_HOME=/home/kigawa/.local/share/jdks/temurin-25 LANG=C.utf8 LC_ALL=C.utf8 ./gradlew :kidi:kidi-domain:jvmTest :kidi:kidi-usecase:jvmTest :kidi:kidi-infra:jvmTest`、`./gradlew ktlintFormat ktlintCheck`
+
+---
+
+# Phase 6-2: 署名応答方式（public-key / passkey）の登録・認証フロー
+
+対応 Issue: Forgejo #21（https://git.kigawa.net/kigawa-net/keruta/issues/21）
+
+## 実装方針
+
+Phase 6-1（email / OTP）に続く、**署名応答方式**の登録と認証をインフラ非依存で定義する。
+
+- 対象: PUBLIC_KEY / PASSKEY（いずれも「公開鍵を登録し、チャレンジへの署名を検証する」方式のため共通フローで扱う）
+- 対象外（後続）: WebAuthn の attestation / CBOR パース、external Verifier、Verifier 間の通信
+- 設計上の制約
+  - 保持するのは**公開検証材料（公開鍵）のみ**。秘密鍵はユーザー側（kidi-design.md §6・§12）
+  - チャレンジは 1 回限り・期限付き。成功後に消費する
+  - 所有証明（Proof of Possession）に成功するまで PublicKeyCredential は保存しない（kidi-identity-lifecycle.md §3-1）
+  - credentialId は公開鍵から導出する（属性ではなく公開材料を入力にする）
+
+## 型・ポート・ユースケース
+
+| 区分 | 名前 | 内容 |
+|---|---|---|
+| 型 | `PublicKeyCredential` | credentialId / kind / algorithm / publicKey（公開検証材料のみ） |
+| 型 | `RegistrationChallenge` | 登録チャレンジ。公開鍵・アルゴリズムを保持（公開材料のため保存可） |
+| 型 | `AuthChallenge` | 認証チャレンジ。challengeId が署名対象メッセージになる |
+| ポート | `PublicKeyCredentialRepository` | save / find |
+| ポート | `RegistrationChallengeRepository` / `AuthChallengeRepository` | save / find / delete（1 回限り） |
+| ポート | `SignatureVerifier` | 署名検証。**infra 実装は後続フェーズ**（JwtIssuer / ThresholdSigner と同じ扱い） |
+| ユースケース | `StartRegistrationUseCase` → `CompleteRegistrationUseCase` | 登録チャレンジ発行 → 所有証明検証 → 保存 |
+| ユースケース | `StartSignatureAuthUseCase` → `VerifySignatureAuthUseCase` | 認証チャレンジ発行 → 署名検証 → `AuthenticationProof` 発行 |
+
+- 検証メッセージは `challengeId.value`（署名対象はチャレンジ識別子）
+- 重複登録は `CredentialAlreadyRegisteredErr`、認証情報の消失は `CredentialNotFoundErr`
+- 誤署名・空署名は `SignatureInvalidErr`（SignatureVerifier の Err をラップ）
+
+## テスト方針
+
+- `StartRegistrationUseCaseTest` — チャレンジ保存の内容、PASSKEY 対応、未対応種別、空の鍵 / アルゴリズム、期限
+- `CompleteRegistrationUseCaseTest` — 成功時（保存・消費・検証メッセージ）、誤署名（登録も消費もされない）、期限切れ、不明 ID、重複登録、再使用
+- `StartSignatureAuthUseCaseTest` — チャレンジ保存、不明 credential、空 ID、期限
+- `VerifySignatureAuthUseCaseTest` — 証明発行・消費・検証メッセージ、誤署名、期限切れ、不明 ID、認証情報の消失、再使用
+- `VerifierModelTest` — 新規 3 型の JSON 契約
+- Fakes 追記: `FakePublicKeyCredentialRepository` / `FakeRegistrationChallengeRepository` / `FakeAuthChallengeRepository` / `FakeSignatureVerifier`
+
+検証コマンドは Phase 6-1 と同じ。

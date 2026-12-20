@@ -65,4 +65,51 @@ class VerifierModelTest {
         assertTrue(json.contains("\"operatorId\":\"operator-d\""), json)
         assertEquals(binding, Json.decodeFromString(json))
     }
+
+    @Test
+    fun `PublicKeyCredentialのフィールド名でシリアライズされる`() {
+        val credential = PublicKeyCredential(
+            credentialId = "credential-1",
+            kind = CredentialKind.PUBLIC_KEY,
+            algorithm = "EdDSA",
+            publicKey = "pk-base64url",
+        )
+
+        val json = Json.encodeToString(credential)
+
+        assertTrue(json.contains("\"credentialId\":\"credential-1\""), json)
+        assertTrue(json.contains("\"kind\":\"PUBLIC_KEY\""), json)
+        assertTrue(json.contains("\"algorithm\":\"EdDSA\""), json)
+        assertTrue(json.contains("\"publicKey\":\"pk-base64url\""), json)
+        assertEquals(credential, Json.decodeFromString(json))
+    }
+
+    @Test
+    fun `登録チャレンジはJSONから等価に戻る`() {
+        val challenge = RegistrationChallenge(
+            challengeId = ChallengeId("challenge-1"),
+            kind = CredentialKind.PASSKEY,
+            algorithm = "ES256",
+            publicKey = "pk-base64url",
+            expiresAtEpochMs = 1797530700000,
+        )
+
+        val json = Json.encodeToString(challenge)
+
+        assertTrue(json.contains("\"algorithm\":\"ES256\""), json)
+        assertTrue(json.contains("\"expiresAtEpochMs\":1797530700000"), json)
+        assertEquals(challenge, Json.decodeFromString(json))
+    }
+
+    @Test
+    fun `認証チャレンジはJSONから等価に戻る`() {
+        val challenge = AuthChallenge(
+            challengeId = ChallengeId("challenge-1"),
+            credentialId = "credential-1",
+            kind = CredentialKind.PUBLIC_KEY,
+            expiresAtEpochMs = 1797530700000,
+        )
+
+        assertEquals(challenge, Json.decodeFromString(Json.encodeToString(challenge)))
+    }
 }
