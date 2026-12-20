@@ -67,10 +67,11 @@ class ReceiveConsensusMessageTest {
     }
 
     @Test
-    fun `PrePrepareを受理するとPrepareが広送られ自分の投票が記録される`() = runTest {
+    fun `PrePrepareを受理するとPrepareが広送られ自分の投票とleaderの投票が記録される`() = runTest {
         val state = receive("op-b", PrePrepare(1L, operation, "op-a")).valueOrThrow()
 
-        assertEquals(setOf("op-b"), state.pending.getValue(1L).prepares)
+        // leader の受理投票（PrePrepare 由来）と自分の投票が含まれる
+        assertEquals(setOf("op-a", "op-b"), state.pending.getValue(1L).prepares)
         assertEquals(listOf<ConsensusMessage>(Prepare(1L, "op-b")), transport.broadcasted)
     }
 
@@ -94,14 +95,28 @@ class ReceiveConsensusMessageTest {
     }
 
     @Test
-    fun `次シーケンス以外のメッセージはエラーになる`() = runTest {
+    fun `次シーケンスより先のメッセージはエラーになる`() = runTest {
         stateRepository.state = ConsensusState(
             committed = listOf(ConsensusLogEntry(1L, operation, 900000L)),
         )
 
-        val err = receive("op-b", PrePrepare(1L, operation, "op-a")).errOrThrow()
+        // nextSequence は 2。leader（op-c）からの sequence 3 は先取りできない
+        val err = receive("op-b", PrePrepare(3L, operation, "op-c")).errOrThrow()
 
         assertTrue(err is ConsensusSequenceInvalidErr, "unexpected err: $err")
+        assertTrue(transport.broadcasted.isEmpty())
+    }
+
+    @Test
+    fun `確定済みシーケンスの古いメッセージは無視される`() = runTest {
+        stateRepository.state = ConsensusState(
+            committed = listOf(ConsensusLogEntry(1L, operation, 900000L)),
+        )
+
+        // 確定済み sequence 1 の再配信（確定後の自他 Commit など）はエラーにしない
+        val state = receive("op-b", Prepare(1L, "op-c")).valueOrThrow()
+
+        assertTrue(state.committed.isNotEmpty())
         assertTrue(transport.broadcasted.isEmpty())
     }
 
@@ -185,12 +200,16 @@ class ReceiveConsensusMessageTest {
     @Test
     fun `確定したあとは次のシーケンスの提案を受け付ける`() = runTest {
         stateRepository.state = ConsensusState(
-            committed = listOf(ConsensusLogEntry(1L, operation, 900000L)),
+            committed = listOf(
+                ConsensusLogEntry(1L, operation, 900000L),
+                ConsensusLogEntry(2L, operation, 900001L),
+            ),
         )
 
-        val state = receive("op-b", PrePrepare(2L, RevokeOperator("op-x"), "op-b")).valueOrThrow()
+        // nextSequence は 3、leader は op-c
+        val state = receive("op-b", PrePrepare(3L, RevokeOperator("op-x"), "op-c")).valueOrThrow()
 
-        assertEquals(2L, state.pending.keys.single())
-        assertEquals(listOf<ConsensusMessage>(Prepare(2L, "op-b")), transport.broadcasted)
+        assertEquals(3L, state.pending.keys.single())
+        assertEquals(listOf<ConsensusMessage>(Prepare(3L, "op-b")), transport.broadcasted)
     }
 }

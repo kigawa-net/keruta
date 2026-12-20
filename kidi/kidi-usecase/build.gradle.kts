@@ -20,6 +20,8 @@ kotlin {
     }
     sourceSets["commonTest"].dependencies {
         implementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:${Version.KOTLINX_COROUTINES}")
+        // 統合テスト（ConsensusMultiNodeIntegrationTest）のみ: トランスポート実装を使う
+        implementation(project(":kidi:kidi-infra"))
     }
     sourceSets["jvmMain"].dependencies {}
 }
