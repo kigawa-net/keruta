@@ -1,0 +1,195 @@
+package net.kigawa.keruta.kidi.usecase.consensus
+
+import kotlinx.coroutines.test.runTest
+import net.kigawa.keruta.kidi.domain.consensus.Commit
+import net.kigawa.keruta.kidi.domain.consensus.ConsensusLogEntry
+import net.kigawa.keruta.kidi.domain.consensus.ConsensusMessage
+import net.kigawa.keruta.kidi.domain.consensus.ConsensusState
+import net.kigawa.keruta.kidi.domain.consensus.PendingProposal
+import net.kigawa.keruta.kidi.domain.consensus.PrePrepare
+import net.kigawa.keruta.kidi.domain.consensus.Prepare
+import net.kigawa.keruta.kidi.domain.consensus.RegisterOperator
+import net.kigawa.keruta.kidi.domain.consensus.RevokeOperator
+import net.kigawa.keruta.kidi.domain.err.ConsensusNotLeaderErr
+import net.kigawa.keruta.kidi.domain.err.ConsensusOperationPendingErr
+import net.kigawa.keruta.kidi.domain.err.ConsensusSenderNotActiveErr
+import net.kigawa.keruta.kidi.domain.err.ConsensusSequenceInvalidErr
+import net.kigawa.keruta.kidi.domain.err.KidiErr
+import net.kigawa.keruta.kidi.usecase.FakeConsensusStateRepository
+import net.kigawa.keruta.kidi.usecase.FakeConsensusTransport
+import net.kigawa.keruta.kidi.usecase.FakeOperatorRegistry
+import net.kigawa.kodel.api.err.Res
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.test.fail
+
+class ReceiveConsensusMessageTest {
+
+    private val active = setOf("op-a", "op-b", "op-c", "op-d")
+    private val operation = RegisterOperator("op-e")
+
+    private val stateRepository = FakeConsensusStateRepository()
+    private val transport = FakeConsensusTransport()
+    private val useCase = ReceiveConsensusMessageUseCaseImpl(
+        consensusStateRepository = stateRepository,
+        consensusTransport = transport,
+        operatorRegistry = FakeOperatorRegistry(active),
+    )
+
+    private fun seedPending(
+        prepares: Set<String> = emptySet(),
+        commits: Set<String> = emptySet(),
+        operation: net.kigawa.keruta.kidi.domain.consensus.ConsensusOperation = this.operation,
+    ) {
+        stateRepository.state = ConsensusState(
+            pending = mapOf(
+                1L to PendingProposal(1L, operation, prepares, commits),
+            ),
+        )
+    }
+
+    private suspend fun receive(
+        ownOperatorId: String,
+        message: net.kigawa.keruta.kidi.domain.consensus.ConsensusMessage,
+        currentTimeMs: Long = 1000000L,
+    ) = useCase.execute(ReceiveConsensusMessageInput(ownOperatorId, message, currentTimeMs))
+
+    private fun <T> Res<T, KidiErr>.valueOrThrow(): T = when (this) {
+        is Res.Ok -> value
+        is Res.Err -> fail("Expected Ok but got Err: ${err.message}")
+    }
+
+    private fun <T> Res<T, KidiErr>.errOrThrow(): KidiErr = when (this) {
+        is Res.Ok -> fail("Expected Err but got Ok")
+        is Res.Err -> err
+    }
+
+    @Test
+    fun `PrePrepareを受理するとPrepareが広送られ自分の投票が記録される`() = runTest {
+        val state = receive("op-b", PrePrepare(1L, operation, "op-a")).valueOrThrow()
+
+        assertEquals(setOf("op-b"), state.pending.getValue(1L).prepares)
+        assertEquals(listOf<ConsensusMessage>(Prepare(1L, "op-b")), transport.broadcasted)
+    }
+
+    @Test
+    fun `leaderでないsenderのPrePrepareはエラーになる`() = runTest {
+        val err = receive("op-b", PrePrepare(1L, operation, "op-b")).errOrThrow()
+
+        assertTrue(err is ConsensusNotLeaderErr, "unexpected err: $err")
+        assertTrue(stateRepository.state.pending.isEmpty())
+        assertTrue(transport.broadcasted.isEmpty())
+    }
+
+    @Test
+    fun `activeでないsenderのメッセージはエラーになる`() = runTest {
+        val prePrepare = receive("op-b", PrePrepare(1L, operation, "intruder")).errOrThrow()
+        assertTrue(prePrepare is ConsensusSenderNotActiveErr, "unexpected err: $prePrepare")
+
+        seedPending()
+        val prepare = receive("intruder", Prepare(1L, "intruder")).errOrThrow()
+        assertTrue(prepare is ConsensusSenderNotActiveErr, "unexpected err: $prepare")
+    }
+
+    @Test
+    fun `次シーケンス以外のメッセージはエラーになる`() = runTest {
+        stateRepository.state = ConsensusState(
+            committed = listOf(ConsensusLogEntry(1L, operation, 900000L)),
+        )
+
+        val err = receive("op-b", PrePrepare(1L, operation, "op-a")).errOrThrow()
+
+        assertTrue(err is ConsensusSequenceInvalidErr, "unexpected err: $err")
+        assertTrue(transport.broadcasted.isEmpty())
+    }
+
+    @Test
+    fun `同一シーケンスで異なるオペレーションはエラーになる`() = runTest {
+        seedPending(operation = operation)
+
+        val err = receive("op-b", PrePrepare(1L, RevokeOperator("op-x"), "op-a")).errOrThrow()
+
+        assertTrue(err is ConsensusOperationPendingErr, "unexpected err: $err")
+    }
+
+    @Test
+    fun `重複したPrePrepareは冪等に処理される`() = runTest {
+        seedPending(prepares = setOf("op-a", "op-b"))
+
+        val state = receive("op-b", PrePrepare(1L, operation, "op-a")).valueOrThrow()
+
+        assertEquals(setOf("op-a", "op-b"), state.pending.getValue(1L).prepares)
+        assertTrue(transport.broadcasted.isEmpty(), "must not rebroadcast")
+    }
+
+    @Test
+    fun `Prepareがquorumに達するとCommitが広送される`() = runTest {
+        seedPending(prepares = setOf("op-a", "op-b"))
+
+        val state = receive("op-c", Prepare(1L, "op-c")).valueOrThrow()
+
+        val pending = state.pending.getValue(1L)
+        assertEquals(setOf("op-a", "op-b", "op-c"), pending.prepares)
+        assertEquals(setOf("op-c"), pending.commits, "own commit vote")
+        assertEquals(listOf<ConsensusMessage>(Commit(1L, "op-c")), transport.broadcasted)
+    }
+
+    @Test
+    fun `Prepareがquorum未満ならCommitは広送られない`() = runTest {
+        seedPending(prepares = setOf("op-a"))
+
+        val state = receive("op-b", Prepare(1L, "op-b")).valueOrThrow()
+
+        val pending = state.pending.getValue(1L)
+        assertEquals(setOf("op-a", "op-b"), pending.prepares)
+        assertTrue(pending.commits.isEmpty())
+        assertTrue(transport.broadcasted.isEmpty())
+    }
+
+    @Test
+    fun `Commitがquorumに達すると確定ログに追加される`() = runTest {
+        seedPending(prepares = setOf("op-a", "op-b", "op-c"), commits = setOf("op-a", "op-b"))
+
+        val state = receive("op-c", Commit(1L, "op-c"), currentTimeMs = 1500000L).valueOrThrow()
+
+        val entry = state.committed.single()
+        assertEquals(1L, entry.sequence)
+        assertEquals(operation, entry.operation)
+        assertEquals(1500000L, entry.committedAtEpochMs)
+        assertTrue(state.pending.isEmpty(), "pending must be cleared")
+    }
+
+    @Test
+    fun `Commitがquorum未満では確定しない`() = runTest {
+        seedPending(prepares = setOf("op-a", "op-b", "op-c"), commits = setOf("op-a"))
+
+        val state = receive("op-b", Commit(1L, "op-b")).valueOrThrow()
+
+        assertTrue(state.committed.isEmpty(), "must not commit below quorum")
+        assertEquals(setOf("op-a", "op-b"), state.pending.getValue(1L).commits)
+    }
+
+    @Test
+    fun `重複したCommitは冪等に処理される`() = runTest {
+        seedPending(prepares = setOf("op-a", "op-b", "op-c"), commits = setOf("op-a"))
+
+        val state = receive("op-a", Commit(1L, "op-a")).valueOrThrow()
+
+        assertEquals(setOf("op-a"), state.pending.getValue(1L).commits)
+        assertTrue(state.committed.isEmpty())
+        assertEquals(0, stateRepository.saveCount, "state must not be rewritten")
+    }
+
+    @Test
+    fun `確定したあとは次のシーケンスの提案を受け付ける`() = runTest {
+        stateRepository.state = ConsensusState(
+            committed = listOf(ConsensusLogEntry(1L, operation, 900000L)),
+        )
+
+        val state = receive("op-b", PrePrepare(2L, RevokeOperator("op-x"), "op-b")).valueOrThrow()
+
+        assertEquals(2L, state.pending.keys.single())
+        assertEquals(listOf<ConsensusMessage>(Prepare(2L, "op-b")), transport.broadcasted)
+    }
+}

@@ -67,3 +67,13 @@ class PublicKeyInvalidErr : KidiErr("algorithm and publicKey must not be blank")
 class ExternalAssertionInvalidErr(message: String = "external assertion is invalid", cause: Throwable? = null) : KidiErr(message, cause)
 
 class CredentialRevokedErr : KidiErr("Credential has been revoked")
+
+class ConsensusSenderNotActiveErr : KidiErr("sender is not an active operator")
+
+class ConsensusNotLeaderErr : KidiErr("sender is not the leader for this sequence")
+
+class ConsensusSequenceInvalidErr(message: String = "sequence is invalid") : KidiErr(message)
+
+class ConsensusOperationPendingErr : KidiErr("a different operation is already pending for this sequence")
+
+class ConsensusTransportErr(message: String, cause: Throwable? = null) : KidiErr(message, cause)
