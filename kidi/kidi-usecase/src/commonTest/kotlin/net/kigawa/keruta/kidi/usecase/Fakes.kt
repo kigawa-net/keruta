@@ -26,6 +26,8 @@ import net.kigawa.keruta.kidi.domain.verifier.ChallengeId
 import net.kigawa.keruta.kidi.domain.verifier.ChallengeIdGenerator
 import net.kigawa.keruta.kidi.domain.verifier.ChallengeRepository
 import net.kigawa.keruta.kidi.domain.verifier.CredentialIdDeriver
+import net.kigawa.keruta.kidi.domain.verifier.ExternalAssertionVerifier
+import net.kigawa.keruta.kidi.domain.verifier.ExternalIdentity
 import net.kigawa.keruta.kidi.domain.verifier.PublicKeyCredential
 import net.kigawa.keruta.kidi.domain.verifier.PublicKeyCredentialRepository
 import net.kigawa.keruta.kidi.domain.verifier.RegistrationChallenge
@@ -207,7 +209,7 @@ internal class FakeAuthChallengeRepository : AuthChallengeRepository {
     }
 }
 
-/** テスト用。指定したエラーで失敗させられる。検証したメッセージを記録する。 */
+/** テスト用。検証したメッセージを記録し、指定したエラーで失敗させられる。 */
 internal class FakeSignatureVerifier : SignatureVerifier {
 
     var failWith: KidiErr? = null
@@ -222,5 +224,22 @@ internal class FakeSignatureVerifier : SignatureVerifier {
         lastMessage = message
         failWith?.let { return Res.Err(it) }
         return Res.Ok(Unit)
+    }
+}
+
+/** テスト用。検証したトークンを記録し、指定したエラーで失敗させられる。 */
+internal class FakeExternalAssertionVerifier : ExternalAssertionVerifier {
+
+    var failWith: KidiErr? = null
+    var lastToken: String? = null
+    var identity: ExternalIdentity = ExternalIdentity(
+        issuer = "https://id.example.com",
+        subject = "subject-1",
+    )
+
+    override fun verify(idToken: String): Res<ExternalIdentity, KidiErr> {
+        lastToken = idToken
+        failWith?.let { return Res.Err(it) }
+        return Res.Ok(identity)
     }
 }

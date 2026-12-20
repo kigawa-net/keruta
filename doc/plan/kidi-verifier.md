@@ -159,3 +159,47 @@ Phase 6-1（email / OTP）に続く、**署名応答方式**の登録と認証�
 - Fakes 追記: `FakePublicKeyCredentialRepository` / `FakeRegistrationChallengeRepository` / `FakeAuthChallengeRepository` / `FakeSignatureVerifier`
 
 検証コマンドは Phase 6-1 と同じ。
+
+---
+
+# Phase 6-3: External Verifier（kise / KICP 連携）の検証ユースケース
+
+対応 Issue: Forgejo #23（https://git.kigawa.net/kigawa-net/keruta/issues/23）
+
+## 実装方針
+
+Phase 6 の最終フェーズとして、外部認証基盤（kise / KICP）との連携をインフラ非依存で定義する
+（kidi-design.md §6「External Verifier」・§17 の「Phase 6 で検討」に対する実装）。
+
+- 外部 IdP が発行した ID トークンを検証する**ポート** `ExternalAssertionVerifier` を定義
+  - infra 実装（JWKS 取得・署名検証）は後続フェーズ（SignatureVerifier と同じ扱い）
+- ユースケース `VerifyExternalAssertionUseCase`
+  - 検証 → **credentialId を KICP の IdentityId 形式（`"{issuer}:{subject}"`）から導出** → 失効照会（`CredentialRevocationRepository`）→ `AuthenticationProof` 発行
+  - 失効済み credential の証明は発行しない（`CredentialRevokedErr`）
+  - 検証失敗・空トークン・空 issuer/subject は `ExternalAssertionInvalidErr`
+- credential の登録・Identity への関連付けは本ユースケースの責務外（既存の `AddCredentialUseCase` を使用）
+
+## ファイル・クラス構成
+
+```
+kidi/
+├── kidi-domain/
+│   └── src/commonMain/.../domain/
+│       ├── err/KidiErr.kt                    # 追記: ExternalAssertionInvalidErr / CredentialRevokedErr
+│       └── verifier/
+│           ├── ExternalIdentity.kt           # issuer / subject（KICP IdentityId に対応）
+│           └── ExternalAssertionVerifier.kt  # ポート: verify(idToken)
+│       └── revocation/CredentialRevocationRepository.kt  # KDoc 更新（照会を検証フローへ）
+└── kidi-usecase/
+    ├── src/commonMain/.../usecase/verifier/
+    │   └── VerifyExternalAssertionUseCase.kt
+    └── src/commonTest/.../usecase/
+        ├── Fakes.kt                          # 追記: FakeExternalAssertionVerifier
+        └── verifier/VerifyExternalAssertionUseCaseTest.kt
+```
+
+## テスト方針
+
+- 検証成功で `EXTERNAL:issuer:subject` 形式の credentialId と証明が返ること
+- 検証失敗 / 空トークン（verifier 不呼び出し）/ 空 issuer・subject → `ExternalAssertionInvalidErr`
+- 失効済み credential → `CredentialRevokedErr`

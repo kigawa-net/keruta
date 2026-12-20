@@ -8,7 +8,8 @@ import net.kigawa.kodel.api.err.Res
  * Credential 失効レジストリのポート。
  *
  * 認証情報の失効を記録し、失効済みかどうかを照会する。
- * JWT 発行や認証証明の検証は、この照会結果を検証フローに組み込む（後続フェーズ）。
+ * 認証証明の発行フローではこの照会結果を検証に組み込む
+ * （VerifyExternalAssertionUseCase が利用する）。
  * 分散レジストリ（P2P ネットワーク）の実装は後続フェーズで提供する。
  */
 interface CredentialRevocationRepository {
