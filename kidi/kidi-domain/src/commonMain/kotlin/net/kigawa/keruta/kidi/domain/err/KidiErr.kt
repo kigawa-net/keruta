@@ -77,3 +77,9 @@ class ConsensusSequenceInvalidErr(message: String = "sequence is invalid") : Kid
 class ConsensusOperationPendingErr : KidiErr("a different operation is already pending for this sequence")
 
 class ConsensusTransportErr(message: String, cause: Throwable? = null) : KidiErr(message, cause)
+
+class OperatorAlreadyExistsErr : KidiErr("Operator already exists with different content")
+
+class OperatorNotFoundErr : KidiErr("Operator not found")
+
+class VerifierBindingConflictErr : KidiErr("VerifierBinding already exists with different content")

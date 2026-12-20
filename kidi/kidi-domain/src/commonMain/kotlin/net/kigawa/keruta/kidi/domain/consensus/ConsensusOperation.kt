@@ -2,6 +2,7 @@ package net.kigawa.keruta.kidi.domain.consensus
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import net.kigawa.keruta.kidi.domain.operator.Operator
 import net.kigawa.keruta.kidi.domain.verifier.VerifierBinding
 
 /**
@@ -13,10 +14,10 @@ import net.kigawa.keruta.kidi.domain.verifier.VerifierBinding
 @Serializable
 sealed interface ConsensusOperation
 
-/** 事業者の参加。 */
+/** 事業者の参加（Operator レコード全体を登録する）。 */
 @Serializable
 @SerialName("register_operator")
-data class RegisterOperator(val operatorId: String) : ConsensusOperation
+data class RegisterOperator(val operator: Operator) : ConsensusOperation
 
 /** 事業者の失効（kidi-design.md §3 の重大変更に相当）。 */
 @Serializable

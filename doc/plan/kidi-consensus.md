@@ -68,3 +68,39 @@ kidi/
 - `ReceiveConsensusMessageTest` — PrePrepare 受理（Prepare 広送）、非 leader・非 active・不正 sequence 拒否、異オペレーション競合、重複の冪等、Prepare quorum で Commit 広送（未満なら広送しない）、Commit quorum で確定（未満なら確定しない）、重複 Commit の冪等、確定後の次シーケンス受付
 
 検証コマンド: `env JAVA_HOME=/home/kigawa/.config/opencode/opt/jdk-25 LANG=C.utf8 LC_ALL=C.utf8 ./gradlew :kidi:kidi-domain:jvmTest :kidi:kidi-usecase:jvmTest ktlintFormat ktlintCheck`
+
+---
+
+# Phase 8-2: 確定オペレーションのレジストリ適用
+
+対応 Issue: Forgejo #27（https://git.kigawa.net/kigawa-net/keruta/issues/27）
+
+## 実装方針
+
+Phase 8-1 で確定したログを、kidi-protocols.md §3-1 の各レジストリへ反映する。
+
+- **`ApplyConsensusOperationsUseCase`** — 未適用のエントリだけを順番に適用し、
+  `ConsensusState.appliedThrough`（ウォーターマーク）を進める
+  - **冪等**: 再適用はウォーターマークでスキップ。途中失敗でも水位は進めないため、
+    次回は失敗エントリから再開できる（各適用は同一内容なら成功する冪等性）
+  - 時刻は `entry.committedAtEpochMs` を使う（どのノードでも同じ結果になる）
+- **モデル追加**: `Operator`（kidi-design §2 のレコード: id / publicKey / nodes / capabilities / status）と
+  `OperatorStatus`。`RegisterOperator` を ID から**レコード全体**を持つ形に拡張
+- **ポート追加・拡張**
+  - `VerifierBindingRepository`（save/find、同一内容は冪等・異内容は `VerifierBindingConflictErr`）
+  - `EpochStore`（current / advanceTo、後退しない）
+  - `OperatorRegistry` に `register` / `revoke` を追加（同一内容は冪等、失効は冪等、未知は `OperatorNotFoundErr`）
+- 適用先: RegisterOperator / RevokeOperator → OperatorRegistry、AddVerifierBinding → VerifierBindingRepository、
+  RevokeCredential → CredentialRevocationRepository（既失効は成功扱い）、AdvanceEpoch → EpochStore
+
+## テスト方針（ApplyConsensusOperationsTest）
+
+- 4 オペレーションが順次適用されウォーターマークが進む（失効時刻は committedAtEpochMs）
+- 適用済みは再適用されない（2 回目は水位でスキップ）
+- 未知の事業者失効でエラーになり、後続エントリは適用されない（水位も進まない）
+- 部分失敗後、失敗エントリから再開できる（登録済みエントリは冪等）
+- 先に失効済み credential の適用は成功する
+- 適用完了後は何もしない（保存されない）
+- 失効した事業者は active 集合から外れる
+
+検証コマンドは Phase 8-1 と同じ。
