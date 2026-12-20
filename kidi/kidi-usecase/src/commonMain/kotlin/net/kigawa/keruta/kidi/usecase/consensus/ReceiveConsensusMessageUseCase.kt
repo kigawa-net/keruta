@@ -44,6 +44,7 @@ data class ReceiveConsensusMessageInput(
  * - active でない事業者のメッセージは拒否する（sybil 防止、kidi-design §3）
  * - 確定ログは append-only。quorum 未満では確定しない（safety 優先）
  * - 同一送信者の投票は重複計上しない（冪等）
+ * - 確定済みシーケンスの古いメッセージは無視する（確定後の再配信でエラーにしない）
  * - view change（leader 切替）・再送・スナップショット同期は後続フェーズ
  */
 interface ReceiveConsensusMessageUseCase {
@@ -84,6 +85,10 @@ class ReceiveConsensusMessageUseCaseImpl(
         if (message.senderId !in active) {
             return Res.Err(ConsensusSenderNotActiveErr())
         }
+        if (isStale(message.sequence, state)) {
+            // 確定済みシーケンスの古いメッセージ（自ノードへの再広送分など）は無視する
+            return Res.Ok(state)
+        }
         if (message.senderId != ConsensusRules.leader(active, message.sequence)) {
             return Res.Err(ConsensusNotLeaderErr())
         }
@@ -95,7 +100,13 @@ class ReceiveConsensusMessageUseCaseImpl(
         if (existing != null && existing.operation != message.operation) {
             return Res.Err(ConsensusOperationPendingErr())
         }
-        val base = existing ?: PendingProposal(message.sequence, message.operation)
+        // 保留提案が無ければ PrePrepare を受けた時点で leader の受理投票（sender）を含めて初期化する。
+        // leader は Prepare を広送しないため、これを数えないと受信側で quorum に届かない
+        val base = existing ?: PendingProposal(
+            sequence = message.sequence,
+            operation = message.operation,
+            prepares = setOf(message.senderId),
+        )
 
         // 自分の受理投票を計上する（重複受信では再広送しない）
         if (input.ownOperatorId in base.prepares) {
@@ -117,6 +128,10 @@ class ReceiveConsensusMessageUseCaseImpl(
     ): Res<ConsensusState, KidiErr> {
         if (message.senderId !in active) {
             return Res.Err(ConsensusSenderNotActiveErr())
+        }
+        if (isStale(message.sequence, state)) {
+            // 確定済みシーケンスの古い投票は無視する（確定後の自他 Commit の再配信でエラーにしない）
+            return Res.Ok(state)
         }
         val pending = requireNextSequence(message.sequence, state) ?: return Res.Err(
             ConsensusSequenceInvalidErr("proposal not found for sequence ${message.sequence}"),
@@ -151,6 +166,10 @@ class ReceiveConsensusMessageUseCaseImpl(
         if (message.senderId !in active) {
             return Res.Err(ConsensusSenderNotActiveErr())
         }
+        if (isStale(message.sequence, state)) {
+            // 確定済みシーケンスの古い投票は無視する（確定後の自他 Commit の再配信でエラーにしない）
+            return Res.Ok(state)
+        }
         val pending = requireNextSequence(message.sequence, state) ?: return Res.Err(
             ConsensusSequenceInvalidErr("proposal not found for sequence ${message.sequence}"),
         )
@@ -175,6 +194,9 @@ class ReceiveConsensusMessageUseCaseImpl(
         )
         return saveState(votedState, committedState)
     }
+
+    /** 確定済み（次シーケンスより古い）シーケンスなら true。 */
+    private fun isStale(sequence: Long, state: ConsensusState): Boolean = sequence < state.nextSequence
 
     /** 次シーケンスの保留提案を返す。無ければ null。 */
     private fun requireNextSequence(sequence: Long, state: ConsensusState): PendingProposal? {

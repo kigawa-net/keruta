@@ -104,3 +104,43 @@ Phase 8-1 で確定したログを、kidi-protocols.md §3-1 の各レジスト�
 - 失効した事業者は active 集合から外れる
 
 検証コマンドは Phase 8-1 と同じ。
+
+---
+
+# Phase 8-3: インメモリトランスポートと4ノード統合テスト
+
+対応 Issue: Forgejo #29（https://git.kigawa.net/kigawa-net/keruta/issues/29）
+
+## 実装方針
+
+Phase 8-1 / 8-2 の合意と適用を、複数ノードの実運用に近い形で検証する。
+
+- **`InMemoryConsensusTransport`**（kidi-infra、ConsensusTransport の初回実装）
+  - プロセス内の「ネットワーク」を模す。`broadcast` でキューに取り込み、`drain()` で
+    空になるまで全登録ハンドラへ配送（決定的な統合テスト用）
+  - 配信先は登録ハンドラ全体（送信者自身を含む）→ 受信側の冪等処理が吸収
+  - 実 P2P（TCP 等）は後続フェーズ
+- **統合テスト**（kidi-usecase commonTest、test 依存で kidi-infra を利用）
+  - 4 事業者ノードが各自の合意状態・レジストリを持ち、共有トランスポートで
+    PrePrepare / Prepare / Commit を交換 → 全ノード確定 → 適用まで揃う
+  - 1 ノード停止でも quorum（⌈2n/3⌉）で確定できる（フォールトトレランス）
+  - leader 交代（sequence 2）で連続確定する
+
+## 統合テストで判明して修正した問題
+
+1. **leader の受理投票が受信側で見えていなかった**: leader は Prepare を広送せず、
+   受信側の保留提案が空で初期化されていたため、受信側は quorum（3）に届かない。
+   → PrePrepare を受けたノードは **sender（leader）の投票を含めて初期化する**
+2. **確定後の古いメッセージでエラーになっていた**: 確定済みシーケンスの Commit を
+   受信すると「proposal not found」でエラーとなり、統合テストが止まった。
+   → **確定済み（nextSequence より古い）シーケンスのメッセージは無視する**（冪等）
+
+## テスト方針
+
+- `ConsensusMultiNodeIntegrationTest`
+  - 4 ノード確定・適用（全ノードで committed / pending クリア / ウォーターマーク / レジストリ反映）
+  - 1 ノード（op-d）停止でも quorum で確定、停止ノードは状態を持たない
+  - sequence 1（leader op-a）→ sequence 2（leader op-b）の連続確定と適用
+- `ReceiveConsensusMessageTest` を新挙動に更新（古い sequence の無視、先取り sequence の拒否）
+
+検証コマンドは Phase 8-1 と同じ（kidi-infra の jvmTest も含む）。
