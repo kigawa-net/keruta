@@ -450,7 +450,7 @@ keruta/
 | Phase 3 | Credential / Identity レジストリのポートとユースケース（登録・参照・失効） | 完了（Forgejo PR #8）|
 | Phase 4 | JWT 発行（issuer）と閾値署名のポート定義 | 完了（Forgejo PR #10）|
 | Phase 5 | Client（OIDC / OAuth ゲートウェイ、セッション管理） | 完了（Forgejo PR #12）|
-| Phase 6 | Verifier 実装（email / otp / passkey / public-key / external） | 一部実装（Phase 6-1: email/OTP、Phase 6-2: public-key/passkey の登録・認証。Issue #19 / #21） |
+| Phase 6 | Verifier 実装（email / otp / passkey / public-key / external） | 完了（6-1 email/OTP、6-2 public-key/passkey、6-3 external。Issue #19 / #21 / #23。署名検証・JWKS 検証の infra 実装と WebAuthn attestation は後続） |
 | Phase 7 | 匿名資格情報・ZKP・選択的属性開示（privacy） | 未着手 |
 | Phase 8 | P2P ネットワーク・分散合意・事業者（Operator）/ノード管理（network） | 未着手 |
 

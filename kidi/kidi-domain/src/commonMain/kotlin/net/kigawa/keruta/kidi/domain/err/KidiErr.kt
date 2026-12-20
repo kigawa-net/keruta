@@ -63,3 +63,7 @@ class ChallengeDispatchErr(message: String, cause: Throwable? = null) : KidiErr(
 class SignatureInvalidErr(message: String = "signature is invalid", cause: Throwable? = null) : KidiErr(message, cause)
 
 class PublicKeyInvalidErr : KidiErr("algorithm and publicKey must not be blank")
+
+class ExternalAssertionInvalidErr(message: String = "external assertion is invalid", cause: Throwable? = null) : KidiErr(message, cause)
+
+class CredentialRevokedErr : KidiErr("Credential has been revoked")
