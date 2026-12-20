@@ -1,0 +1,70 @@
+# kidi 分散合意のコア状態機械 実装計画
+
+対応 Issue: Forgejo #25（https://git.kigawa.net/kigawa-net/keruta/issues/25）
+全体設計: [doc/domain/kidi-protocols.md](../domain/kidi-protocols.md) §3、[doc/domain/kidi-design.md](../domain/kidi-design.md) §13
+
+## 実装方針
+
+Phase 8（ロードマップ「P2P ネットワーク・分散合意・事業者/ノード管理」）のうち、
+**Phase 8-1 として合意のコアをトランスポート非依存で定義する**（kidi-protocols.md §3-3 の手順 1〜3）。
+
+- 対象: 2 フェーズ（Prepare / Commit）の投票計上、quorum による確定、append-only ログ
+- 対象外（後続）: P2P トランスポート実装、view change（leader 切替）、再送・スナップショット同期、確定オペレーションの各レジストリへの適用
+
+### ルール（ConsensusRules、決定的・事業者単位）
+
+| 項目 | 定義 | 根拠 |
+|---|---|---|
+| leader | active を辞書順に並べ `(sequence - 1) % n` 番目 | kidi-protocols §3-2（ラウンドロービン） |
+| quorum | ⌈2n/3⌉ = `(2n + 2) / 3` | n = 3f+1 のとき §3-2 の `2f+1` と一致。kidi-design §3 の 2/3 閾値とも整合 |
+| シーケンス | 確定ログの `size + 1`（1 始まり・単一順序） | append-only（§3-3 手順 3） |
+
+### 型・ポート・ユースケース
+
+| 区分 | 名前 | 内容 |
+|---|---|---|
+| 型 | `ConsensusOperation` | RegisterOperator / RevokeOperator / AddVerifierBinding / RevokeCredential / AdvanceEpoch（§3-1 の管理対象） |
+| 型 | `ConsensusMessage` | PrePrepare / Prepare / Commit |
+| 型 | `ConsensusState`（committed + pending） / `PendingProposal` / `ConsensusLogEntry` | |
+| ポート | `ConsensusStateRepository` | load / save（分散レジストリは後続） |
+| ポート | `ConsensusTransport` | broadcast（P2P は後続） |
+| ポート | `OperatorRegistry` | active 事業者集合（quorum・leader 判定の基準） |
+| ユースケース | `ProposeConsensusOperationUseCase` | leader 検証 → PrePrepare 広送 → 保留提案の保存 |
+| ユースケース | `ReceiveConsensusMessageUseCase` | 受信 → 投票計上 → Prepare quorum で Commit 広送 → Commit quorum でログ確定 |
+
+### 実装上の判断
+
+- **広送と保存の順序**: 提案は「広送 → 保存」（広送失敗で状態を変えず再提案可能）。受信処理は「保存 → 広送」（自分の投票を先に確定させる）
+- active でない sender のメッセージは拒否（sybil 防止、kidi-design §3）
+- 同一送信者の投票は Set で重複排除（冪等）
+- quorum 未満では確定しない（safety 優先、kidi-protocols §3-5）
+
+## ファイル・クラス構成
+
+```
+kidi/
+├── kidi-domain/src/commonMain/.../domain/
+│   ├── err/KidiErr.kt                    # 追記: Consensus 系エラー 5 種
+│   └── consensus/
+│       ├── ConsensusOperation.kt         # sealed + @Serializable（5 オペレーション）
+│       ├── ConsensusMessage.kt           # sealed + @Serializable（3 メッセージ）
+│       ├── ConsensusLogEntry.kt / PendingProposal.kt / ConsensusState.kt
+│       ├── ConsensusRules.kt             # leader / quorum（純関数）
+│       └── ConsensusStateRepository.kt / ConsensusTransport.kt / OperatorRegistry.kt
+│   └── src/commonTest/.../domain/consensus/ConsensusRulesTest.kt
+└── kidi-usecase/
+    ├── src/commonMain/.../usecase/consensus/
+    │   ├── ProposeConsensusOperationUseCase.kt
+    │   └── ReceiveConsensusMessageUseCase.kt
+    └── src/commonTest/
+        ├── Fakes.kt                     # 追記: FakeConsensusStateRepository / FakeConsensusTransport / FakeOperatorRegistry
+        └── consensus/ProposeConsensusOperationTest.kt / ReceiveConsensusMessageTest.kt
+```
+
+## テスト方針
+
+- `ConsensusRulesTest` — quorum の値（n=3f+1 で 2f+1 と一致）、leader のラウンドロービン、空集合
+- `ProposeConsensusOperationTest` — leader 提案（自分の Prepare 付与 + PrePrepare 広送）、非 leader / 非 active 拒否、重複提案拒否、広送失敗で状態を保存しない、確定済みなら次シーケンス
+- `ReceiveConsensusMessageTest` — PrePrepare 受理（Prepare 広送）、非 leader・非 active・不正 sequence 拒否、異オペレーション競合、重複の冪等、Prepare quorum で Commit 広送（未満なら広送しない）、Commit quorum で確定（未満なら確定しない）、重複 Commit の冪等、確定後の次シーケンス受付
+
+検証コマンド: `env JAVA_HOME=/home/kigawa/.config/opencode/opt/jdk-25 LANG=C.utf8 LC_ALL=C.utf8 ./gradlew :kidi:kidi-domain:jvmTest :kidi:kidi-usecase:jvmTest ktlintFormat ktlintCheck`

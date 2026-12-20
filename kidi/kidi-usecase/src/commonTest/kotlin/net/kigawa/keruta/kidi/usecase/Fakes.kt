@@ -3,6 +3,11 @@ package net.kigawa.keruta.kidi.usecase
 import net.kigawa.keruta.kidi.domain.application.Application
 import net.kigawa.keruta.kidi.domain.application.ApplicationId
 import net.kigawa.keruta.kidi.domain.application.ApplicationRepository
+import net.kigawa.keruta.kidi.domain.consensus.ConsensusMessage
+import net.kigawa.keruta.kidi.domain.consensus.ConsensusState
+import net.kigawa.keruta.kidi.domain.consensus.ConsensusStateRepository
+import net.kigawa.keruta.kidi.domain.consensus.ConsensusTransport
+import net.kigawa.keruta.kidi.domain.consensus.OperatorRegistry
 import net.kigawa.keruta.kidi.domain.credential.CredentialKind
 import net.kigawa.keruta.kidi.domain.err.CredentialAlreadyRevokedErr
 import net.kigawa.keruta.kidi.domain.err.KidiErr
@@ -242,4 +247,39 @@ internal class FakeExternalAssertionVerifier : ExternalAssertionVerifier {
         failWith?.let { return Res.Err(it) }
         return Res.Ok(identity)
     }
+}
+
+/** テスト用のインメモリ実装。 */
+internal class FakeConsensusStateRepository(
+    initial: ConsensusState = ConsensusState(),
+) : ConsensusStateRepository {
+
+    var state: ConsensusState = initial
+    var saveCount: Int = 0
+
+    override fun load(): Res<ConsensusState, KidiErr> = Res.Ok(state)
+
+    override fun save(state: ConsensusState): Res<Unit, KidiErr> {
+        this.state = state
+        saveCount += 1
+        return Res.Ok(Unit)
+    }
+}
+
+/** テスト用。広送内容を記録し、指定したエラーで失敗させられる。 */
+internal class FakeConsensusTransport : ConsensusTransport {
+
+    val broadcasted: MutableList<ConsensusMessage> = mutableListOf()
+    var failWith: KidiErr? = null
+
+    override fun broadcast(message: ConsensusMessage): Res<Unit, KidiErr> {
+        failWith?.let { return Res.Err(it) }
+        broadcasted += message
+        return Res.Ok(Unit)
+    }
+}
+
+/** テスト用。指定した active 事業者集合を返す。 */
+internal class FakeOperatorRegistry(private val active: Set<String>) : OperatorRegistry {
+    override fun activeOperatorIds(): Res<Set<String>, KidiErr> = Res.Ok(active)
 }
