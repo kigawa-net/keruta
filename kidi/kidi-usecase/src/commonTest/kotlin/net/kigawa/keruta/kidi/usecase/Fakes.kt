@@ -16,6 +16,8 @@ import net.kigawa.keruta.kidi.domain.session.AuthSession
 import net.kigawa.keruta.kidi.domain.session.AuthSessionRepository
 import net.kigawa.keruta.kidi.domain.session.AuthorizationCodeGenerator
 import net.kigawa.keruta.kidi.domain.session.SessionIdGenerator
+import net.kigawa.keruta.kidi.domain.verifier.AuthChallenge
+import net.kigawa.keruta.kidi.domain.verifier.AuthChallengeRepository
 import net.kigawa.keruta.kidi.domain.verifier.Challenge
 import net.kigawa.keruta.kidi.domain.verifier.ChallengeCodeGenerator
 import net.kigawa.keruta.kidi.domain.verifier.ChallengeCodeHasher
@@ -24,6 +26,11 @@ import net.kigawa.keruta.kidi.domain.verifier.ChallengeId
 import net.kigawa.keruta.kidi.domain.verifier.ChallengeIdGenerator
 import net.kigawa.keruta.kidi.domain.verifier.ChallengeRepository
 import net.kigawa.keruta.kidi.domain.verifier.CredentialIdDeriver
+import net.kigawa.keruta.kidi.domain.verifier.PublicKeyCredential
+import net.kigawa.keruta.kidi.domain.verifier.PublicKeyCredentialRepository
+import net.kigawa.keruta.kidi.domain.verifier.RegistrationChallenge
+import net.kigawa.keruta.kidi.domain.verifier.RegistrationChallengeRepository
+import net.kigawa.keruta.kidi.domain.verifier.SignatureVerifier
 import net.kigawa.kodel.api.err.Res
 
 /** テスト用のインメモリ実装。永続化は行わず、同一 JVM（メモリ）内でのみ状態を保持する。 */
@@ -149,4 +156,71 @@ internal class FakeCredentialIdDeriver : CredentialIdDeriver {
 /** テスト用。固定の ChallengeId を返す。 */
 internal class FakeChallengeIdGenerator(private val value: String = "challenge-1") : ChallengeIdGenerator {
     override fun generate(): ChallengeId = ChallengeId(value)
+}
+
+/** テスト用のインメモリ実装。 */
+internal class FakePublicKeyCredentialRepository : PublicKeyCredentialRepository {
+
+    val saved: MutableMap<String, PublicKeyCredential> = mutableMapOf()
+
+    override fun save(credential: PublicKeyCredential): Res<Unit, KidiErr> {
+        saved[credential.credentialId] = credential
+        return Res.Ok(Unit)
+    }
+
+    override fun find(credentialId: String): Res<PublicKeyCredential?, KidiErr> = Res.Ok(saved[credentialId])
+}
+
+/** テスト用のインメモリ実装。 */
+internal class FakeRegistrationChallengeRepository : RegistrationChallengeRepository {
+
+    val saved: MutableMap<String, RegistrationChallenge> = mutableMapOf()
+
+    override fun save(challenge: RegistrationChallenge): Res<Unit, KidiErr> {
+        saved[challenge.challengeId.value] = challenge
+        return Res.Ok(Unit)
+    }
+
+    override fun find(challengeId: ChallengeId): Res<RegistrationChallenge?, KidiErr> = Res.Ok(saved[challengeId.value])
+
+    override fun delete(challengeId: ChallengeId): Res<Unit, KidiErr> {
+        saved.remove(challengeId.value)
+        return Res.Ok(Unit)
+    }
+}
+
+/** テスト用のインメモリ実装。 */
+internal class FakeAuthChallengeRepository : AuthChallengeRepository {
+
+    val saved: MutableMap<String, AuthChallenge> = mutableMapOf()
+
+    override fun save(challenge: AuthChallenge): Res<Unit, KidiErr> {
+        saved[challenge.challengeId.value] = challenge
+        return Res.Ok(Unit)
+    }
+
+    override fun find(challengeId: ChallengeId): Res<AuthChallenge?, KidiErr> = Res.Ok(saved[challengeId.value])
+
+    override fun delete(challengeId: ChallengeId): Res<Unit, KidiErr> {
+        saved.remove(challengeId.value)
+        return Res.Ok(Unit)
+    }
+}
+
+/** テスト用。指定したエラーで失敗させられる。検証したメッセージを記録する。 */
+internal class FakeSignatureVerifier : SignatureVerifier {
+
+    var failWith: KidiErr? = null
+    var lastMessage: String? = null
+
+    override fun verify(
+        algorithm: String,
+        publicKey: String,
+        message: String,
+        signature: String,
+    ): Res<Unit, KidiErr> {
+        lastMessage = message
+        failWith?.let { return Res.Err(it) }
+        return Res.Ok(Unit)
+    }
 }

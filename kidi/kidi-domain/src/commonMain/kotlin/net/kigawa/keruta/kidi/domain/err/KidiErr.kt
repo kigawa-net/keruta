@@ -59,3 +59,7 @@ class ChallengeExpiredErr : KidiErr("Challenge has expired")
 class ChallengeCodeInvalidErr : KidiErr("Challenge code is invalid")
 
 class ChallengeDispatchErr(message: String, cause: Throwable? = null) : KidiErr(message, cause)
+
+class SignatureInvalidErr(message: String = "signature is invalid", cause: Throwable? = null) : KidiErr(message, cause)
+
+class PublicKeyInvalidErr : KidiErr("algorithm and publicKey must not be blank")
