@@ -85,6 +85,58 @@ class PrivacyModelTest {
     }
 
     @Test
+    fun `CredentialIssuanceRequestのフィールド名でシリアライズされ秘密や属性値を含まない`() {
+        val request = CredentialIssuanceRequest(
+            requestId = CredentialIssuanceId("issuance-1"),
+            blindedCommitment = "blinded-1",
+            claimNames = listOf("email_verified"),
+            epoch = 2L,
+        )
+
+        val json = Json.encodeToString(request)
+
+        assertTrue(json.contains("\"requestId\":{\"value\":\"issuance-1\"}"), json)
+        assertTrue(json.contains("\"blindedCommitment\":\"blinded-1\""), json)
+        assertTrue(json.contains("\"claimNames\":[\"email_verified\"]"), json)
+        assertTrue(json.contains("\"epoch\":2"), json)
+        assertFalse(json.contains("credentialSecret"), json)
+        assertFalse(json.contains("\"true\""), json)
+        assertEquals(request, Json.decodeFromString(json))
+    }
+
+    @Test
+    fun `CredentialIssuanceStateとResponseはJSONから等価に戻る`() {
+        val credential = AnonymousCredential(
+            credentialSecret = "secret-1",
+            epoch = 2L,
+            claims = listOf(AttributeClaim(name = "email_verified", value = "true")),
+        )
+        val request = CredentialIssuanceRequest(
+            requestId = CredentialIssuanceId("issuance-1"),
+            blindedCommitment = "blinded-1",
+            claimNames = listOf("email_verified"),
+            epoch = 2L,
+        )
+        val state = CredentialIssuanceState(
+            credential = credential,
+            request = request,
+            blindingSecret = "blinding-1",
+        )
+        val response = CredentialIssuanceResponse(
+            requestId = CredentialIssuanceId("issuance-1"),
+            blindSignature = "signature-1",
+            epoch = 2L,
+        )
+
+        assertEquals(state, Json.decodeFromString(Json.encodeToString(state)))
+        val responseJson = Json.encodeToString(response)
+        assertTrue(responseJson.contains("\"requestId\":{\"value\":\"issuance-1\"}"), responseJson)
+        assertTrue(responseJson.contains("\"blindSignature\":\"signature-1\""), responseJson)
+        assertTrue(responseJson.contains("\"epoch\":2"), responseJson)
+        assertEquals(response, Json.decodeFromString(responseJson))
+    }
+
+    @Test
     fun `AnonymousCredentialとAttributeClaimはJSONから等価に戻る`() {
         val credential = AnonymousCredential(
             credentialSecret = "secret-1",

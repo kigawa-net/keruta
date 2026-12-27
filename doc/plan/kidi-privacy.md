@@ -114,3 +114,81 @@ kidi/
   - 成功後の再使用（リプレイ）が `PresentationChallengeNotFoundErr` になること
 
 検証コマンド: `env JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 LANG=C.utf8 LC_ALL=C.utf8 ./gradlew ktlintFormat ktlintCheck :kidi:kidi-domain:jvmTest :kidi:kidi-usecase:jvmTest`
+
+---
+
+# Phase 7-2: 匿名資格情報のブラインド発行フロー
+
+対応 Issue: Forgejo #33（https://git.kigawa.net/kigawa-net/keruta/issues/33）
+
+## 実装方針
+
+Phase 7-1 の提示フローに対する、匿名資格情報の発行（ブラインド発行）の 2 往復フローを
+暗号方式から独立して定義する（kidi-privacy.md §3-3）。
+
+- 対象: 発行要求生成（端末）・ブラインド署名（発行側）・アンブラインド（端末）
+- 対象外（後続）: ブラインド署名等の暗号実装、発行要求と認証証跡の連携、述語 ZKP、失効アキュムレータ
+
+### 設計上の制約
+
+- `CredentialIssuanceRequest` に端末の秘密（credentialSecret）・属性の値を含めない
+- `CredentialIssuanceState`（秘密・主張・blindingSecret）は端末のみ保持し、発行側へ送らない
+- 発行側は要求エポックが現エポック（`EpochStore`）に一致する場合だけ署名する
+- 応答は要求 ID・エポックと対応し、署名が空でないことを発行側・端末側の両方で確認する
+- アンブラインド結果の秘密・エポック・主張が途中状態と一致しなければ受け付けない
+
+### モデル・ポート（domain 層）
+
+| 種別 | 名前 | 内容 |
+|---|---|---|
+| モデル | `CredentialIssuanceId` / `CredentialIssuanceRequest` | 要求 ID・ブラインドコミットメント・主張名・エポック |
+| モデル | `CredentialIssuanceState` | 端末のみ保持（credential / request / blindingSecret） |
+| モデル | `CredentialIssuanceResponse` | 要求 ID・ブラインド署名・エポック |
+| ポート | `AnonymousCredentialBlinder` | 端末側: blind / unblind |
+| ポート | `AnonymousCredentialIssuer` | 発行側: issue |
+| ポート | `CredentialIssuanceIdGenerator` | 1 回限りの要求 ID 生成 |
+
+### ユースケース（usecase 層）
+
+- `StartCredentialIssuanceUseCase` — 資格情報の事前検証 → 要求 ID 生成 → blind → 要求と途中状態の整合確認
+- `IssueAnonymousCredentialUseCase` — 要求検証 → 現エポック確認 → issuer.issue → 応答の整合確認
+- `CompleteCredentialIssuanceUseCase` — 途中状態検証 → 応答の整合確認 → unblind → 確定資格情報の整合確認
+
+## ファイル・クラス構成
+
+```
+kidi/
+├── kidi-domain/src/commonMain/.../domain/
+│   ├── err/KidiErr.kt                         # 追記: 発行系エラー 4 種
+│   └── privacy/
+│       ├── CredentialIssuanceId.kt
+│       ├── CredentialIssuanceRequest.kt
+│       ├── CredentialIssuanceState.kt
+│       ├── CredentialIssuanceResponse.kt
+│       ├── AnonymousCredentialBlinder.kt
+│       ├── AnonymousCredentialIssuer.kt
+│       └── CredentialIssuanceIdGenerator.kt
+│   └── src/commonTest/.../domain/privacy/PrivacyModelTest.kt   # 追記
+└── kidi-usecase/
+    ├── src/commonMain/.../usecase/privacy/
+    │   ├── StartCredentialIssuanceUseCase.kt
+    │   ├── IssueAnonymousCredentialUseCase.kt
+    │   └── CompleteCredentialIssuanceUseCase.kt
+    └── src/commonTest/
+        ├── Fakes.kt                           # 追記: Fake 3 種
+        └── privacy/StartCredentialIssuanceUseCaseTest.kt /
+                    IssueAnonymousCredentialUseCaseTest.kt /
+                    CompleteCredentialIssuanceUseCaseTest.kt
+```
+
+## テスト方針
+
+- `PrivacyModelTest` — 要求の JSON に秘密・属性値が含まれないこと、各モデルの往復変換
+- `StartCredentialIssuanceUseCaseTest` — 要求に秘密・属性値が含まれず途中状態に資格情報が残ること、
+  空の秘密・空/重複主張・空要求 ID・ブラインド失敗・不整合な途中状態の拒否
+- `IssueAnonymousCredentialUseCaseTest` — 現エポック要求への応答、空要求・古い/先のエポックの拒否、
+  issuer 失敗、応答の不一致拒否
+- `CompleteCredentialIssuanceUseCaseTest` — 対応応答での確定、応答/途中状態の不一致拒否、
+  unblind 失敗・結果不一致の拒否、開始→発行→完了の 2 往復フロー
+
+検証コマンド: `env JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 LANG=C.utf8 LC_ALL=C.utf8 ./gradlew -Dorg.gradle.jvmargs="-Xmx2048m -Dfile.encoding=UTF-8 -XX:TieredStopAtLevel=1" ktlintFormat ktlintCheck :kidi:kidi-domain:jvmTest :kidi:kidi-usecase:jvmTest`

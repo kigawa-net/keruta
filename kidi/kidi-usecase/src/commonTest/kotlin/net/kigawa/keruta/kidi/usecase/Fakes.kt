@@ -22,10 +22,17 @@ import net.kigawa.keruta.kidi.domain.identity.SessionId
 import net.kigawa.keruta.kidi.domain.operator.Operator
 import net.kigawa.keruta.kidi.domain.operator.OperatorStatus
 import net.kigawa.keruta.kidi.domain.privacy.AnonymousCredential
+import net.kigawa.keruta.kidi.domain.privacy.AnonymousCredentialBlinder
+import net.kigawa.keruta.kidi.domain.privacy.AnonymousCredentialIssuer
 import net.kigawa.keruta.kidi.domain.privacy.AnonymousPresentation
 import net.kigawa.keruta.kidi.domain.privacy.AnonymousProofGenerator
 import net.kigawa.keruta.kidi.domain.privacy.AnonymousProofVerifier
 import net.kigawa.keruta.kidi.domain.privacy.AttributeClaim
+import net.kigawa.keruta.kidi.domain.privacy.CredentialIssuanceId
+import net.kigawa.keruta.kidi.domain.privacy.CredentialIssuanceIdGenerator
+import net.kigawa.keruta.kidi.domain.privacy.CredentialIssuanceRequest
+import net.kigawa.keruta.kidi.domain.privacy.CredentialIssuanceResponse
+import net.kigawa.keruta.kidi.domain.privacy.CredentialIssuanceState
 import net.kigawa.keruta.kidi.domain.privacy.PresentationChallenge
 import net.kigawa.keruta.kidi.domain.privacy.PresentationChallengeRepository
 import net.kigawa.keruta.kidi.domain.privacy.PresentationId
@@ -449,4 +456,74 @@ internal class FakePresentationKeyRepository(
     val keys: MutableMap<Long, String> = initial.toMutableMap()
 
     override fun find(epoch: Long): Res<String?, KidiErr> = Res.Ok(keys[epoch])
+}
+
+/** テスト用。固定の CredentialIssuanceId を返す。 */
+internal class FakeCredentialIssuanceIdGenerator(
+    private val value: String = "issuance-1",
+) : CredentialIssuanceIdGenerator {
+    override fun generate(): CredentialIssuanceId = CredentialIssuanceId(value)
+}
+
+/** テスト用。ブラインド化した要求を生成し、生成結果を上書きできる。 */
+internal class FakeAnonymousCredentialBlinder : AnonymousCredentialBlinder {
+
+    var blindFailWith: KidiErr? = null
+    var unblindFailWith: KidiErr? = null
+    var lastCredential: AnonymousCredential? = null
+    var lastRequestId: CredentialIssuanceId? = null
+    var lastState: CredentialIssuanceState? = null
+    var lastResponse: CredentialIssuanceResponse? = null
+    var stateOverride: CredentialIssuanceState? = null
+    var unblindCredentialOverride: AnonymousCredential? = null
+
+    override fun blind(
+        credential: AnonymousCredential,
+        requestId: CredentialIssuanceId,
+    ): Res<CredentialIssuanceState, KidiErr> {
+        lastCredential = credential
+        lastRequestId = requestId
+        blindFailWith?.let { return Res.Err(it) }
+        val state = CredentialIssuanceState(
+            credential = credential,
+            request = CredentialIssuanceRequest(
+                requestId = requestId,
+                blindedCommitment = "blinded-${requestId.value}",
+                claimNames = credential.claims.map { it.name },
+                epoch = credential.epoch,
+            ),
+            blindingSecret = "blinding-secret-1",
+        )
+        return Res.Ok(stateOverride ?: state)
+    }
+
+    override fun unblind(
+        state: CredentialIssuanceState,
+        response: CredentialIssuanceResponse,
+    ): Res<AnonymousCredential, KidiErr> {
+        lastState = state
+        lastResponse = response
+        unblindFailWith?.let { return Res.Err(it) }
+        return Res.Ok(unblindCredentialOverride ?: state.credential)
+    }
+}
+
+/** テスト用。要求 ID・エポックをエコーするブラインド署名応答を返す。 */
+internal class FakeAnonymousCredentialIssuer : AnonymousCredentialIssuer {
+
+    var failWith: KidiErr? = null
+    var lastRequest: CredentialIssuanceRequest? = null
+    var responseOverride: CredentialIssuanceResponse? = null
+    var blindSignature: String = "blind-signature-1"
+
+    override fun issue(request: CredentialIssuanceRequest): Res<CredentialIssuanceResponse, KidiErr> {
+        lastRequest = request
+        failWith?.let { return Res.Err(it) }
+        val response = CredentialIssuanceResponse(
+            requestId = request.requestId,
+            blindSignature = blindSignature,
+            epoch = request.epoch,
+        )
+        return Res.Ok(responseOverride ?: response)
+    }
 }

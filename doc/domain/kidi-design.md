@@ -452,7 +452,7 @@ keruta/
 | Phase 4 | JWT 発行（issuer）と閾値署名のポート定義 | 完了（Forgejo PR #10）|
 | Phase 5 | Client（OIDC / OAuth ゲートウェイ、セッション管理） | 完了（Forgejo PR #12）|
 | Phase 6 | Verifier 実装（email / otp / passkey / public-key / external） | 完了（6-1 email/OTP、6-2 public-key/passkey、6-3 external。Issue #19 / #21 / #23。署名検証・JWKS 検証の infra 実装と WebAuthn attestation は後続） |
-| Phase 7 | 匿名資格情報・ZKP・選択的属性開示（privacy） | 一部実装（7-1: 匿名認証証明のプロトコルモデルと提示・検証フロー。Issue #31。暗号方式の実装・述語 ZKP・失効アキュムレータ・匿名通信は後続。設計は [kidi-privacy.md](kidi-privacy.md)） |
+| Phase 7 | 匿名資格情報・ZKP・選択的属性開示（privacy） | 一部実装（7-1: 匿名認証証明のプロトコルモデルと提示・検証フロー、7-2: 匿名資格情報のブラインド発行フロー。Issue #31 / #33。暗号方式の実装・述語 ZKP・失効アキュムレータ・匿名通信は後続。設計は [kidi-privacy.md](kidi-privacy.md)） |
 | Phase 8 | P2P ネットワーク・分散合意・事業者（Operator）/ノード管理（network） | 一部実装（8-1: 合意コア、8-2: オペレーション適用、8-3: インメモリトランスポートと4ノード統合テスト。Issue #25 / #27 / #29。実 P2P・view change・DKG は後続） |
 
 ---

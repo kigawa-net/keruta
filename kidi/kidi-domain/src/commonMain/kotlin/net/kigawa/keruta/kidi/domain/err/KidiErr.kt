@@ -106,3 +106,14 @@ class PresentationProofInvalidErr(
 ) : KidiErr(message, cause)
 
 class PresentationDisclosureMismatchErr : KidiErr("disclosed claims do not match the request")
+
+class CredentialIssuanceRequestInvalidErr : KidiErr("credential issuance request is invalid")
+
+class CredentialIssuanceEpochInvalidErr : KidiErr("credential issuance epoch is not current")
+
+class CredentialIssuanceResponseInvalidErr : KidiErr("credential issuance response is invalid")
+
+class CredentialIssuanceFailedErr(
+    message: String,
+    cause: Throwable? = null,
+) : KidiErr(message, cause)
