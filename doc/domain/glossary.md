@@ -99,6 +99,10 @@ keruta プロジェクトで使用される主要な用語を定義する。
 | DKG | Distributed Key Generation（分散鍵生成）。参加者が共同で秘密鍵を生成し、単一の当事者が全体の鍵を知らない状態を作る |
 | エポック | active 事業者の集合の単位。集合が変わると新エポックで DKG をやり直し、JWKS を更新する |
 | 復旧手段（Recovery） | 端末紛失・全認証手段の喪失時に Identity を復旧するための専用の認証手段。初回セットアップ時にユーザーが保管し、通常ログインには使わない（[kidi-identity-lifecycle.md](kidi-identity-lifecycle.md) §5） |
+| 匿名資格情報（AnonymousCredential） | 認証成功後にユーザー端末のみが保持する資格情報。秘密と検証済みの主張を持ち、ネットワークへは送らず提示に変換する。エポックに紐付く（[kidi-privacy.md](kidi-privacy.md) §3） |
+| 匿名認証証明（AnonymousPresentation） | 匿名資格情報の所有・有効性・開示主張をゼロ知識証明（proof）で示す提示。credentialId / GlobalId / 安定仮名を含めない（[kidi-privacy.md](kidi-privacy.md) §4） |
+| 提示チャレンジ（PresentationChallenge） | 匿名提示のために毎回発行する 1 回限り・期限付きのチャレンジ。`audience` / `requestDigest` / 要求する主張名 / 現エポックに束縛する（[kidi-privacy.md](kidi-privacy.md) §4） |
+| 選択的属性開示 | 検証に必要な主張名だけを開示し、要求外の属性を含めないこと。検証結果には主張名だけを残し属性値は残さない（[kidi-privacy.md](kidi-privacy.md) §5） |
 
 ---
 

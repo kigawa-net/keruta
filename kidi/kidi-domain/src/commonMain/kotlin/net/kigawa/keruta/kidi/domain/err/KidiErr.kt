@@ -83,3 +83,26 @@ class OperatorAlreadyExistsErr : KidiErr("Operator already exists with different
 class OperatorNotFoundErr : KidiErr("Operator not found")
 
 class VerifierBindingConflictErr : KidiErr("VerifierBinding already exists with different content")
+
+class PresentationIdInvalidErr : KidiErr("presentationId must not be blank")
+
+class PresentationContextInvalidErr : KidiErr("presentation context is invalid")
+
+class PresentationDisclosureInvalidErr : KidiErr("disclosure request or claims are invalid")
+
+class PresentationValidityInvalidErr : KidiErr("presentation validity must be positive")
+
+class PresentationChallengeNotFoundErr : KidiErr("presentation challenge not found")
+
+class PresentationChallengeExpiredErr : KidiErr("presentation challenge has expired")
+
+class PresentationEpochInvalidErr : KidiErr("presentation epoch is invalid")
+
+class PresentationKeyNotFoundErr : KidiErr("presentation verification key not found")
+
+class PresentationProofInvalidErr(
+    message: String = "anonymous proof is invalid",
+    cause: Throwable? = null,
+) : KidiErr(message, cause)
+
+class PresentationDisclosureMismatchErr : KidiErr("disclosed claims do not match the request")

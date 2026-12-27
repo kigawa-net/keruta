@@ -1,0 +1,101 @@
+package net.kigawa.keruta.kidi.domain.privacy
+
+import kotlinx.serialization.json.Json
+import net.kigawa.keruta.kidi.domain.application.ApplicationId
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class PrivacyModelTest {
+
+    private val challenge = PresentationChallenge(
+        presentationId = PresentationId("presentation-1"),
+        nonce = "nonce-1",
+        context = PresentationContext(
+            audience = ApplicationId("app-1"),
+            requestDigest = "digest-1",
+        ),
+        disclosureRequest = DisclosureRequest(claimNames = listOf("email_verified")),
+        epoch = 1L,
+        expiresAtEpochMs = 1797530700000,
+    )
+
+    private val presentation = AnonymousPresentation(
+        presentationId = PresentationId("presentation-1"),
+        epoch = 1L,
+        proof = "proof-1",
+        disclosedClaims = listOf(AttributeClaim(name = "email_verified", value = "true")),
+    )
+
+    @Test
+    fun `PresentationChallengeのフィールド名でシリアライズされる`() {
+        val json = Json.encodeToString(challenge)
+
+        assertTrue(json.contains("\"presentationId\":{\"value\":\"presentation-1\"}"), json)
+        assertTrue(json.contains("\"nonce\":\"nonce-1\""), json)
+        assertTrue(
+            json.contains("\"context\":{\"audience\":{\"value\":\"app-1\"},\"requestDigest\":\"digest-1\"}"),
+            json,
+        )
+        assertTrue(json.contains("\"disclosureRequest\":{\"claimNames\":[\"email_verified\"]}"), json)
+        assertTrue(json.contains("\"epoch\":1"), json)
+        assertTrue(json.contains("\"expiresAtEpochMs\":1797530700000"), json)
+        assertEquals(challenge, Json.decodeFromString(json))
+    }
+
+    @Test
+    fun `AnonymousPresentationのフィールド名でシリアライズされる`() {
+        val json = Json.encodeToString(presentation)
+
+        assertTrue(json.contains("\"presentationId\":{\"value\":\"presentation-1\"}"), json)
+        assertTrue(json.contains("\"epoch\":1"), json)
+        assertTrue(json.contains("\"proof\":\"proof-1\""), json)
+        assertTrue(json.contains("\"disclosedClaims\":[{\"name\":\"email_verified\",\"value\":\"true\"}]"), json)
+        assertEquals(presentation, Json.decodeFromString(json))
+    }
+
+    @Test
+    fun `AnonymousPresentationに相関識別子や秘密が含まれない`() {
+        val json = Json.encodeToString(presentation)
+
+        assertFalse(json.contains("credentialId"), json)
+        assertFalse(json.contains("globalId"), json)
+        assertFalse(json.contains("credentialSecret"), json)
+        assertFalse(json.contains("serviceScopedId"), json)
+    }
+
+    @Test
+    fun `VerifiedAnonymousProofは主張名だけを持ち属性値を含まない`() {
+        val verified = VerifiedAnonymousProof(
+            presentationId = PresentationId("presentation-1"),
+            epoch = 1L,
+            disclosedClaimNames = listOf("email_verified"),
+            verifiedAtEpochMs = 1797530400000,
+        )
+
+        val json = Json.encodeToString(verified)
+
+        assertTrue(json.contains("\"disclosedClaimNames\":[\"email_verified\"]"), json)
+        assertTrue(json.contains("\"verifiedAtEpochMs\":1797530400000"), json)
+        assertFalse(json.contains("\"disclosedClaims\""), json)
+        assertFalse(json.contains("credentialId"), json)
+        assertFalse(json.contains("globalId"), json)
+        assertEquals(verified, Json.decodeFromString(json))
+    }
+
+    @Test
+    fun `AnonymousCredentialとAttributeClaimはJSONから等価に戻る`() {
+        val credential = AnonymousCredential(
+            credentialSecret = "secret-1",
+            epoch = 2L,
+            claims = listOf(AttributeClaim(name = "email_verified", value = "true")),
+        )
+
+        assertEquals(credential, Json.decodeFromString(Json.encodeToString(credential)))
+        assertEquals(
+            DisclosureRequest(claimNames = listOf("email_verified")),
+            Json.decodeFromString(Json.encodeToString(DisclosureRequest(claimNames = listOf("email_verified")))),
+        )
+    }
+}

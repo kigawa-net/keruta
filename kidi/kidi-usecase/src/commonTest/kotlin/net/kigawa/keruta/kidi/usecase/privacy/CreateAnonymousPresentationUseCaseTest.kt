@@ -1,0 +1,208 @@
+package net.kigawa.keruta.kidi.usecase.privacy
+
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import net.kigawa.keruta.kidi.domain.application.ApplicationId
+import net.kigawa.keruta.kidi.domain.err.KidiErr
+import net.kigawa.keruta.kidi.domain.err.PresentationDisclosureInvalidErr
+import net.kigawa.keruta.kidi.domain.err.PresentationDisclosureMismatchErr
+import net.kigawa.keruta.kidi.domain.err.PresentationEpochInvalidErr
+import net.kigawa.keruta.kidi.domain.err.PresentationProofInvalidErr
+import net.kigawa.keruta.kidi.domain.privacy.AnonymousCredential
+import net.kigawa.keruta.kidi.domain.privacy.AnonymousPresentation
+import net.kigawa.keruta.kidi.domain.privacy.AttributeClaim
+import net.kigawa.keruta.kidi.domain.privacy.DisclosureRequest
+import net.kigawa.keruta.kidi.domain.privacy.PresentationChallenge
+import net.kigawa.keruta.kidi.domain.privacy.PresentationContext
+import net.kigawa.keruta.kidi.domain.privacy.PresentationId
+import net.kigawa.keruta.kidi.usecase.FakeAnonymousProofGenerator
+import net.kigawa.kodel.api.err.Res
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.test.fail
+
+class CreateAnonymousPresentationUseCaseTest {
+
+    private val proofGenerator = FakeAnonymousProofGenerator()
+    private val useCase = CreateAnonymousPresentationUseCaseImpl(proofGenerator)
+
+    private val challenge = PresentationChallenge(
+        presentationId = PresentationId("presentation-1"),
+        nonce = "nonce-1",
+        context = PresentationContext(
+            audience = ApplicationId("app-1"),
+            requestDigest = "digest-1",
+        ),
+        disclosureRequest = DisclosureRequest(claimNames = listOf("email_verified")),
+        epoch = 3L,
+        expiresAtEpochMs = 1300000L,
+    )
+
+    private val credential = AnonymousCredential(
+        credentialSecret = "top-secret",
+        epoch = 3L,
+        claims = listOf(
+            AttributeClaim(name = "email_verified", value = "true"),
+            AttributeClaim(name = "department", value = "engineering"),
+        ),
+    )
+
+    private fun <T> Res<T, KidiErr>.valueOrThrow(): T = when (this) {
+        is Res.Ok -> value
+        is Res.Err -> fail("Expected Ok but got Err: ${err.message}")
+    }
+
+    private fun <T> Res<T, KidiErr>.errOrThrow(): KidiErr = when (this) {
+        is Res.Ok -> fail("Expected Err but got Ok")
+        is Res.Err -> err
+    }
+
+    @Test
+    fun `要求された主張だけが開示され秘密や余分な主張は含まれない`() = runTest {
+        val presentation = useCase.execute(
+            CreateAnonymousPresentationInput(credential, challenge),
+        ).valueOrThrow()
+
+        assertEquals(PresentationId("presentation-1"), presentation.presentationId)
+        assertEquals(3L, presentation.epoch)
+        assertEquals("proof-1", presentation.proof)
+        assertEquals(
+            listOf(AttributeClaim(name = "email_verified", value = "true")),
+            presentation.disclosedClaims,
+        )
+        assertEquals(listOf(AttributeClaim(name = "email_verified", value = "true")), proofGenerator.lastDisclosedClaims)
+        assertEquals(credential, proofGenerator.lastCredential)
+        assertEquals(challenge, proofGenerator.lastChallenge)
+
+        val json = Json.encodeToString<AnonymousPresentation>(presentation)
+        assertFalse(json.contains("top-secret"), json)
+        assertFalse(json.contains("department"), json)
+        assertFalse(json.contains("engineering"), json)
+    }
+
+    @Test
+    fun `要求が空なら主張を開示しない`() = runTest {
+        val presentation = useCase.execute(
+            CreateAnonymousPresentationInput(
+                credential,
+                challenge.copy(disclosureRequest = DisclosureRequest()),
+            ),
+        ).valueOrThrow()
+
+        assertTrue(presentation.disclosedClaims.isEmpty())
+        assertTrue(proofGenerator.lastDisclosedClaims?.isEmpty() == true)
+    }
+
+    @Test
+    fun `資格情報に無い要求主張はエラーになりproofを生成しない`() = runTest {
+        val err = useCase.execute(
+            CreateAnonymousPresentationInput(
+                credential,
+                challenge.copy(
+                    disclosureRequest = DisclosureRequest(
+                        claimNames = listOf("email_verified", "phone_verified"),
+                    ),
+                ),
+            ),
+        ).errOrThrow()
+
+        assertTrue(err is PresentationDisclosureMismatchErr, "unexpected err: $err")
+        assertNull(proofGenerator.lastCredential)
+    }
+
+    @Test
+    fun `エポックが一致しない資格情報は使えない`() = runTest {
+        val err = useCase.execute(
+            CreateAnonymousPresentationInput(credential.copy(epoch = 2L), challenge),
+        ).errOrThrow()
+
+        assertTrue(err is PresentationEpochInvalidErr, "unexpected err: $err")
+        assertNull(proofGenerator.lastCredential)
+    }
+
+    @Test
+    fun `空の秘密はエラーになる`() = runTest {
+        val err = useCase.execute(
+            CreateAnonymousPresentationInput(credential.copy(credentialSecret = " "), challenge),
+        ).errOrThrow()
+
+        assertTrue(err is PresentationProofInvalidErr, "unexpected err: $err")
+        assertNull(proofGenerator.lastCredential)
+    }
+
+    @Test
+    fun `資格情報に空または重複した主張があるとエラーになる`() = runTest {
+        val blankErr = useCase.execute(
+            CreateAnonymousPresentationInput(
+                credential.copy(
+                    claims = listOf(
+                        AttributeClaim(name = "email_verified", value = "true"),
+                        AttributeClaim(name = " ", value = "x"),
+                    ),
+                ),
+                challenge,
+            ),
+        ).errOrThrow()
+        val duplicateErr = useCase.execute(
+            CreateAnonymousPresentationInput(
+                credential.copy(
+                    claims = listOf(
+                        AttributeClaim(name = "email_verified", value = "true"),
+                        AttributeClaim(name = "email_verified", value = "false"),
+                    ),
+                ),
+                challenge,
+            ),
+        ).errOrThrow()
+
+        assertTrue(blankErr is PresentationDisclosureInvalidErr, "unexpected err: $blankErr")
+        assertTrue(duplicateErr is PresentationDisclosureInvalidErr, "unexpected err: $duplicateErr")
+        assertNull(proofGenerator.lastCredential)
+    }
+
+    @Test
+    fun `チャレンジの開示要求に空または重複した主張名があるとエラーになる`() = runTest {
+        val blankErr = useCase.execute(
+            CreateAnonymousPresentationInput(
+                credential,
+                challenge.copy(disclosureRequest = DisclosureRequest(claimNames = listOf(" "))),
+            ),
+        ).errOrThrow()
+        val duplicateErr = useCase.execute(
+            CreateAnonymousPresentationInput(
+                credential,
+                challenge.copy(
+                    disclosureRequest = DisclosureRequest(
+                        claimNames = listOf("email_verified", "email_verified"),
+                    ),
+                ),
+            ),
+        ).errOrThrow()
+
+        assertTrue(blankErr is PresentationDisclosureInvalidErr, "unexpected err: $blankErr")
+        assertTrue(duplicateErr is PresentationDisclosureInvalidErr, "unexpected err: $duplicateErr")
+        assertNull(proofGenerator.lastCredential)
+    }
+
+    @Test
+    fun `proof生成が失敗したらエラーを伝播する`() = runTest {
+        proofGenerator.failWith = PresentationProofInvalidErr("proof generation failed")
+
+        val err = useCase.execute(CreateAnonymousPresentationInput(credential, challenge)).errOrThrow()
+
+        assertTrue(err is PresentationProofInvalidErr, "unexpected err: $err")
+        assertEquals("proof generation failed", err.message)
+    }
+
+    @Test
+    fun `空のproofはエラーになる`() = runTest {
+        proofGenerator.proof = " "
+
+        val err = useCase.execute(CreateAnonymousPresentationInput(credential, challenge)).errOrThrow()
+
+        assertTrue(err is PresentationProofInvalidErr, "unexpected err: $err")
+    }
+}

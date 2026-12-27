@@ -21,6 +21,17 @@ import net.kigawa.keruta.kidi.domain.identity.IdentityRepository
 import net.kigawa.keruta.kidi.domain.identity.SessionId
 import net.kigawa.keruta.kidi.domain.operator.Operator
 import net.kigawa.keruta.kidi.domain.operator.OperatorStatus
+import net.kigawa.keruta.kidi.domain.privacy.AnonymousCredential
+import net.kigawa.keruta.kidi.domain.privacy.AnonymousPresentation
+import net.kigawa.keruta.kidi.domain.privacy.AnonymousProofGenerator
+import net.kigawa.keruta.kidi.domain.privacy.AnonymousProofVerifier
+import net.kigawa.keruta.kidi.domain.privacy.AttributeClaim
+import net.kigawa.keruta.kidi.domain.privacy.PresentationChallenge
+import net.kigawa.keruta.kidi.domain.privacy.PresentationChallengeRepository
+import net.kigawa.keruta.kidi.domain.privacy.PresentationId
+import net.kigawa.keruta.kidi.domain.privacy.PresentationIdGenerator
+import net.kigawa.keruta.kidi.domain.privacy.PresentationKeyRepository
+import net.kigawa.keruta.kidi.domain.privacy.PresentationNonceGenerator
 import net.kigawa.keruta.kidi.domain.revocation.CredentialRevocationRepository
 import net.kigawa.keruta.kidi.domain.revocation.RevocationRecord
 import net.kigawa.keruta.kidi.domain.session.AuthSession
@@ -351,4 +362,91 @@ internal class FakeEpochStore(initialEpoch: Long = 0L) : EpochStore {
         }
         return Res.Ok(Unit)
     }
+}
+
+/** テスト用のインメモリ実装。 */
+internal class FakePresentationChallengeRepository : PresentationChallengeRepository {
+
+    val saved: MutableMap<String, PresentationChallenge> = mutableMapOf()
+
+    override fun save(challenge: PresentationChallenge): Res<Unit, KidiErr> {
+        saved[challenge.presentationId.value] = challenge
+        return Res.Ok(Unit)
+    }
+
+    override fun find(presentationId: PresentationId): Res<PresentationChallenge?, KidiErr> = Res.Ok(saved[presentationId.value])
+
+    override fun delete(presentationId: PresentationId): Res<Unit, KidiErr> {
+        saved.remove(presentationId.value)
+        return Res.Ok(Unit)
+    }
+}
+
+/** テスト用。固定の PresentationId を返す。 */
+internal class FakePresentationIdGenerator(
+    private val value: String = "presentation-1",
+) : PresentationIdGenerator {
+    override fun generate(): PresentationId = PresentationId(value)
+}
+
+/** テスト用。固定の nonce を返す。 */
+internal class FakePresentationNonceGenerator(
+    private val value: String = "nonce-1",
+) : PresentationNonceGenerator {
+    override fun generate(): String = value
+}
+
+/** テスト用。生成入力を記録し、指定したエラーで失敗させられる。 */
+internal class FakeAnonymousProofGenerator : AnonymousProofGenerator {
+
+    var failWith: KidiErr? = null
+    var lastCredential: AnonymousCredential? = null
+    var lastChallenge: PresentationChallenge? = null
+    var lastDisclosedClaims: List<AttributeClaim>? = null
+    var proof: String = "proof-1"
+
+    override fun generateProof(
+        credential: AnonymousCredential,
+        challenge: PresentationChallenge,
+        disclosedClaims: List<AttributeClaim>,
+    ): Res<String, KidiErr> {
+        lastCredential = credential
+        lastChallenge = challenge
+        lastDisclosedClaims = disclosedClaims
+        failWith?.let { return Res.Err(it) }
+        return Res.Ok(proof)
+    }
+}
+
+/** テスト用。検証入力を記録し、指定したエラーで失敗させられる。 */
+internal class FakeAnonymousProofVerifier : AnonymousProofVerifier {
+
+    var failWith: KidiErr? = null
+    var lastVerificationKey: String? = null
+    var lastChallenge: PresentationChallenge? = null
+    var lastPresentation: AnonymousPresentation? = null
+    var verifyCount: Int = 0
+
+    override fun verify(
+        verificationKey: String,
+        challenge: PresentationChallenge,
+        presentation: AnonymousPresentation,
+    ): Res<Unit, KidiErr> {
+        lastVerificationKey = verificationKey
+        lastChallenge = challenge
+        lastPresentation = presentation
+        verifyCount += 1
+        failWith?.let { return Res.Err(it) }
+        return Res.Ok(Unit)
+    }
+}
+
+/** テスト用のインメモリ実装。 */
+internal class FakePresentationKeyRepository(
+    initial: Map<Long, String> = emptyMap(),
+) : PresentationKeyRepository {
+
+    val keys: MutableMap<Long, String> = initial.toMutableMap()
+
+    override fun find(epoch: Long): Res<String?, KidiErr> = Res.Ok(keys[epoch])
 }

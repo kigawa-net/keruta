@@ -383,6 +383,7 @@ kidi のどの層でも、永続状態に保持してよいのは**認証の識�
 - 匿名通信・通信ログの最小化
 
 これらはプライバシー上の設計目標であり、ノード間の共謀や通信の相関分析に対する耐性は今後検証する。
+匿名資格情報・ZKP・選択的属性開示のプロトコルは [kidi-privacy.md](kidi-privacy.md) に規定した。
 
 ---
 
@@ -451,7 +452,7 @@ keruta/
 | Phase 4 | JWT 発行（issuer）と閾値署名のポート定義 | 完了（Forgejo PR #10）|
 | Phase 5 | Client（OIDC / OAuth ゲートウェイ、セッション管理） | 完了（Forgejo PR #12）|
 | Phase 6 | Verifier 実装（email / otp / passkey / public-key / external） | 完了（6-1 email/OTP、6-2 public-key/passkey、6-3 external。Issue #19 / #21 / #23。署名検証・JWKS 検証の infra 実装と WebAuthn attestation は後続） |
-| Phase 7 | 匿名資格情報・ZKP・選択的属性開示（privacy） | 未着手 |
+| Phase 7 | 匿名資格情報・ZKP・選択的属性開示（privacy） | 一部実装（7-1: 匿名認証証明のプロトコルモデルと提示・検証フロー。Issue #31。暗号方式の実装・述語 ZKP・失効アキュムレータ・匿名通信は後続。設計は [kidi-privacy.md](kidi-privacy.md)） |
 | Phase 8 | P2P ネットワーク・分散合意・事業者（Operator）/ノード管理（network） | 一部実装（8-1: 合意コア、8-2: オペレーション適用、8-3: インメモリトランスポートと4ノード統合テスト。Issue #25 / #27 / #29。実 P2P・view change・DKG は後続） |
 
 ---
@@ -467,6 +468,6 @@ keruta/
 
 - Client の参加条件
 - Verifier の参加条件
-- 匿名認証証明プロトコル
+- 匿名認証証明プロトコル → [kidi-privacy.md](kidi-privacy.md) で規定（Phase 7-1）
 
-> 事業者単位の投票権（§3「事業者単位の投票権」）、Verifier の選択制（§8「Verifier の選択制」）、事業者の兼任条件（§11「兼任条件」）は詳細を規定済み。JWT 発行・閾値署名プロトコルと分散合意アルゴリズムは [kidi-protocols.md](kidi-protocols.md)、Identity の生成・登録・認証手段・復旧・失効は [kidi-identity-lifecycle.md](kidi-identity-lifecycle.md) に規定した。実装時の検証項目は各節と Phase 7 を参照。
+> 事業者単位の投票権（§3「事業者単位の投票権」）、Verifier の選択制（§8「Verifier の選択制」）、事業者の兼任条件（§11「兼任条件」）は詳細を規定済み。JWT 発行・閾値署名プロトコルと分散合意アルゴリズムは [kidi-protocols.md](kidi-protocols.md)、Identity の生成・登録・認証手段・復旧・失効は [kidi-identity-lifecycle.md](kidi-identity-lifecycle.md)、匿名認証証明・選択的属性開示は [kidi-privacy.md](kidi-privacy.md) に規定した。実装時の検証項目は各節と Phase 7 を参照。
