@@ -39,4 +39,15 @@ class ConsensusRulesTest {
     fun `activeが空ならleaderはnull`() {
         assertNull(ConsensusRules.leader(emptySet(), 1))
     }
+
+    @Test
+    fun `viewが進むとleaderが次の事業者になる`() {
+        val active = setOf("op-c", "op-a", "op-b", "op-d")
+
+        assertEquals("op-a", ConsensusRules.leader(active, 1, view = 0))
+        assertEquals("op-b", ConsensusRules.leader(active, 1, view = 1))
+        assertEquals("op-c", ConsensusRules.leader(active, 1, view = 2))
+        assertEquals("op-a", ConsensusRules.leader(active, 1, view = 4))
+        assertEquals("op-d", ConsensusRules.leader(active, 3, view = 1))
+    }
 }

@@ -144,3 +144,39 @@ Phase 8-1 / 8-2 の合意と適用を、複数ノードの実運用に近い形�
 - `ReceiveConsensusMessageTest` を新挙動に更新（古い sequence の無視、先取り sequence の拒否）
 
 検証コマンドは Phase 8-1 と同じ（kidi-infra の jvmTest も含む）。
+
+---
+
+# Phase 8-4: view change（leader 切替）
+
+対応 Issue: Forgejo #35（https://git.kigawa.net/kigawa-net/keruta/issues/35）
+
+## 実装方針
+
+leader が停止・応答不能でも、quorum の合意で次の leader に切り替えて合意を継続できるようにする。
+
+- **view** を [ConsensusState] に追加（既定 0）。`ConsensusRules.leader(active, sequence, view)` は
+  `sorted[(sequence - 1 + view) % n]` で、view=0 では従来のラウンドロービンと同じ
+- **メッセージ**: PrePrepare / Prepare / Commit に `view` を付与（既定 0 で既存互換）。
+  新メッセージ `ViewChange(targetView, sequence, senderId)`
+- **timeout**: `ConsensusRules.VIEW_CHANGE_TIMEOUT_MS = 30_000`。状態の進行のたびに
+  `ConsensusState.lastProgressAtEpochMs` を更新し、経過が timeout 以上なら view change を開始できる
+- **`StartViewChangeUseCase`**: timeout 経過を検証 → `ViewChange` を広送 → 自分の投票を記録。
+  quorum に達したら view を進め、**保留提案と投票を破棄する**（新 leader が再提案）
+- **受信側の扱い**:
+  - view が古いメッセージ → 無視（冪等）、view が未来のメッセージ → `ConsensusViewInvalidErr`
+  - PrePrepare の leader 検証はメッセージの view で行う
+  - ViewChange は active sender・次シーケンス・`targetView == view + 1` のみ受け付け、
+    quorum で view を進める
+- 対象外（後続）: lagging ノードの状態同期、実 P2P、DKG
+
+## テスト方針
+
+- `ConsensusRulesTest`: view ごとの leader（view=0 で従来と同じ）
+- `StartViewChangeUseCaseTest`: timeout 経過で広送＋自票記録、timeout 前はエラー、quorum で view 進行＋破棄、
+  非 active 拒否、広送失敗時は状態を保存しない
+- `ReceiveConsensusMessageTest`: ViewChange の quorum 進行・未満・重複・古い/飛び越える対象 view、
+  未来/古い view の PrePrepare、view1 の新 leader 受理と旧 leader 拒否、lastProgressAt 更新
+- `ConsensusMultiNodeIntegrationTest`: **leader（op-a）停止 → 3 事業者が view change → view1 の leader（op-b）が再提案して確定・適用**
+
+検証コマンドは Phase 8-3 と同じ。

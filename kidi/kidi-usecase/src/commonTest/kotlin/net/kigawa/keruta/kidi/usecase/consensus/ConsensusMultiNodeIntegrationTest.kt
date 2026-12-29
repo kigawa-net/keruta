@@ -1,6 +1,7 @@
 package net.kigawa.keruta.kidi.usecase.consensus
 
 import kotlinx.coroutines.test.runTest
+import net.kigawa.keruta.kidi.domain.consensus.ConsensusRules
 import net.kigawa.keruta.kidi.domain.consensus.RegisterOperator
 import net.kigawa.keruta.kidi.domain.err.KidiErr
 import net.kigawa.keruta.kidi.domain.operator.Operator
@@ -42,6 +43,7 @@ class ConsensusMultiNodeIntegrationTest {
         val epochStore = FakeEpochStore(initialEpoch = 1L)
 
         val propose = ProposeConsensusOperationUseCaseImpl(stateRepository, transport, operatorRegistry)
+        val startViewChange = StartViewChangeUseCaseImpl(stateRepository, transport, operatorRegistry)
         val receive = ReceiveConsensusMessageUseCaseImpl(stateRepository, transport, operatorRegistry)
         val apply = ApplyConsensusOperationsUseCaseImpl(
             consensusStateRepository = stateRepository,
@@ -133,6 +135,45 @@ class ConsensusMultiNodeIntegrationTest {
             assertEquals(first.operator, node.operatorRegistry.operators["op-x"], "node ${node.id}")
             assertEquals(second.operator, node.operatorRegistry.operators["op-y"], "node ${node.id}")
         }
+    }
+
+    @Test
+    fun `leaderが停止してもview changeで新しいleaderが確定できる`() = runTest {
+        val transport = InMemoryConsensusTransport()
+        val nodes = nodes(transport, offline = setOf("op-a"))
+        val operation = RegisterOperator(Operator(id = "op-x", publicKey = "pk-x"))
+        val online = nodes.filter { it.id != "op-a" }
+
+        // op-a（view0 の leader）はオフライン。timeout 後に残り 3 事業者が view change を開始
+        val changeTime = now + ConsensusRules.VIEW_CHANGE_TIMEOUT_MS
+        for (node in online) {
+            node.startViewChange.execute(StartViewChangeInput(node.id, changeTime)).valueOrThrow()
+        }
+        transport.drain()
+
+        for (node in online) {
+            val state = node.stateRepository.state
+            assertEquals(1L, state.view, "node ${node.id} must move to view 1")
+            assertTrue(state.viewChangeVotes.isEmpty(), "node ${node.id}")
+        }
+
+        // view1 の leader は op-b
+        val newLeader = online.first { it.id == "op-b" }
+        newLeader.propose.execute(ProposeConsensusOperationInput("op-b", operation, changeTime + 1)).valueOrThrow()
+        transport.drain()
+
+        for (node in online) {
+            val state = node.stateRepository.state
+            assertEquals(1, state.committed.size, "node ${node.id} must commit in view 1")
+            assertEquals(operation, state.committed[0].operation, "node ${node.id}")
+            node.apply.execute().valueOrThrow()
+            assertEquals(operation.operator, node.operatorRegistry.operators["op-x"], "node ${node.id}")
+        }
+
+        // 停止していた op-a は旧 view のまま（復帰・同期は後続フェーズ）
+        val offline = nodes.first { it.id == "op-a" }
+        assertEquals(0L, offline.stateRepository.state.view)
+        assertTrue(offline.stateRepository.state.committed.isEmpty())
     }
 }
 

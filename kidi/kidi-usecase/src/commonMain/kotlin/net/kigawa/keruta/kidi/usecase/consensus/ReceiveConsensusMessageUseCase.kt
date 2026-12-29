@@ -11,11 +11,13 @@ import net.kigawa.keruta.kidi.domain.consensus.OperatorRegistry
 import net.kigawa.keruta.kidi.domain.consensus.PendingProposal
 import net.kigawa.keruta.kidi.domain.consensus.PrePrepare
 import net.kigawa.keruta.kidi.domain.consensus.Prepare
+import net.kigawa.keruta.kidi.domain.consensus.ViewChange
 import net.kigawa.keruta.kidi.domain.err.ConsensusNotLeaderErr
 import net.kigawa.keruta.kidi.domain.err.ConsensusOperationPendingErr
 import net.kigawa.keruta.kidi.domain.err.ConsensusSenderNotActiveErr
 import net.kigawa.keruta.kidi.domain.err.ConsensusSequenceInvalidErr
 import net.kigawa.keruta.kidi.domain.err.ConsensusTransportErr
+import net.kigawa.keruta.kidi.domain.err.ConsensusViewInvalidErr
 import net.kigawa.keruta.kidi.domain.err.KidiErr
 import net.kigawa.kodel.api.err.Res
 
@@ -33,19 +35,22 @@ data class ReceiveConsensusMessageInput(
 )
 
 /**
- * 分散合意のメッセージを受信し、投票を計上して確定を進める
- * （kidi-protocols.md §3-3 の手順 2〜3）。
+ * 分散合意のメッセージを受信し、投票を計上して確定・view change を進める
+ * （kidi-protocols.md §3-3 の手順 2〜3、view change は Phase 8-4）。
  *
- * - PrePrepare: sender が leader であることを検証し、受理投票（自分の Prepare）を広送する
+ * - PrePrepare: sender がその view の leader であることを検証し、受理投票（自分の Prepare）を広送する
  * - Prepare: quorum（⌈2n/3⌉、事業者単位）に達したら確定投票（自分の Commit）を広送する
  * - Commit: quorum に達したら確定ログへ append し、保留提案を取り除く
+ * - ViewChange: 対象 view の投票を計上し、quorum に達したら view を進める
+ *   （保留提案・投票は破棄。新 view の leader が再提案する）
  *
  * 制約:
  * - active でない事業者のメッセージは拒否する（sybil 防止、kidi-design §3）
  * - 確定ログは append-only。quorum 未満では確定しない（safety 優先）
  * - 同一送信者の投票は重複計上しない（冪等）
  * - 確定済みシーケンスの古いメッセージは無視する（確定後の再配信でエラーにしない）
- * - view change（leader 切替）・再送・スナップショット同期は後続フェーズ
+ * - view が現在より古いメッセージは無視し、未来の view のメッセージは拒否する
+ * - lagging ノードの状態同期・再送は後続フェーズ
  */
 interface ReceiveConsensusMessageUseCase {
     suspend fun execute(input: ReceiveConsensusMessageInput): Res<ConsensusState, KidiErr>
@@ -73,6 +78,7 @@ class ReceiveConsensusMessageUseCaseImpl(
             is PrePrepare -> handlePrePrepare(input, message, active, state)
             is Prepare -> handlePrepare(input, message, active, state)
             is Commit -> handleCommit(input, message, active, state)
+            is ViewChange -> handleViewChange(input, message, active, state)
         }
     }
 
@@ -85,11 +91,15 @@ class ReceiveConsensusMessageUseCaseImpl(
         if (message.senderId !in active) {
             return Res.Err(ConsensusSenderNotActiveErr())
         }
+        when (val viewCheck = checkView(message.view, state)) {
+            is Res.Err -> return viewCheck.convert()
+            is Res.Ok -> if (viewCheck.value == ViewStatus.STALE) return Res.Ok(state)
+        }
         if (isStale(message.sequence, state)) {
             // 確定済みシーケンスの古いメッセージ（自ノードへの再広送分など）は無視する
             return Res.Ok(state)
         }
-        if (message.senderId != ConsensusRules.leader(active, message.sequence)) {
+        if (message.senderId != ConsensusRules.leader(active, message.sequence, message.view)) {
             return Res.Err(ConsensusNotLeaderErr())
         }
         if (message.sequence != state.nextSequence) {
@@ -113,11 +123,21 @@ class ReceiveConsensusMessageUseCaseImpl(
             return Res.Ok(state)
         }
         val pending = base.copy(prepares = base.prepares + input.ownOperatorId)
-        when (val broadcasted = consensusTransport.broadcast(Prepare(message.sequence, input.ownOperatorId))) {
+        when (
+            val broadcasted = consensusTransport.broadcast(
+                Prepare(message.sequence, input.ownOperatorId, view = message.view),
+            )
+        ) {
             is Res.Err -> return Res.Err(ConsensusTransportErr(broadcasted.err.message ?: "broadcast failed", broadcasted.err))
             is Res.Ok -> Unit
         }
-        return saveState(state, state.copy(pending = state.pending + (message.sequence to pending)))
+        return saveState(
+            state,
+            state.copy(
+                pending = state.pending + (message.sequence to pending),
+                lastProgressAtEpochMs = input.currentTimeMs,
+            ),
+        )
     }
 
     private fun handlePrepare(
@@ -128,6 +148,10 @@ class ReceiveConsensusMessageUseCaseImpl(
     ): Res<ConsensusState, KidiErr> {
         if (message.senderId !in active) {
             return Res.Err(ConsensusSenderNotActiveErr())
+        }
+        when (val viewCheck = checkView(message.view, state)) {
+            is Res.Err -> return viewCheck.convert()
+            is Res.Ok -> if (viewCheck.value == ViewStatus.STALE) return Res.Ok(state)
         }
         if (isStale(message.sequence, state)) {
             // 確定済みシーケンスの古い投票は無視する（確定後の自他 Commit の再配信でエラーにしない）
@@ -141,19 +165,29 @@ class ReceiveConsensusMessageUseCaseImpl(
         }
 
         val withVote = pending.copy(prepares = pending.prepares + message.senderId)
-        var newState = state.copy(pending = state.pending + (message.sequence to withVote))
+        var newState = state.copy(
+            pending = state.pending + (message.sequence to withVote),
+            lastProgressAtEpochMs = input.currentTimeMs,
+        )
         val quorum = ConsensusRules.quorum(active.size)
         if (withVote.prepares.size < quorum || input.ownOperatorId in withVote.commits) {
             return saveState(state, newState)
         }
 
         // quorum に達したので確定投票を広送する
-        when (val broadcasted = consensusTransport.broadcast(Commit(message.sequence, input.ownOperatorId))) {
+        when (
+            val broadcasted = consensusTransport.broadcast(
+                Commit(message.sequence, input.ownOperatorId, view = message.view),
+            )
+        ) {
             is Res.Err -> return Res.Err(ConsensusTransportErr(broadcasted.err.message ?: "broadcast failed", broadcasted.err))
             is Res.Ok -> Unit
         }
         val withCommit = withVote.copy(commits = withVote.commits + input.ownOperatorId)
-        newState = state.copy(pending = state.pending + (message.sequence to withCommit))
+        newState = state.copy(
+            pending = state.pending + (message.sequence to withCommit),
+            lastProgressAtEpochMs = input.currentTimeMs,
+        )
         return saveState(state, newState)
     }
 
@@ -166,8 +200,11 @@ class ReceiveConsensusMessageUseCaseImpl(
         if (message.senderId !in active) {
             return Res.Err(ConsensusSenderNotActiveErr())
         }
+        when (val viewCheck = checkView(message.view, state)) {
+            is Res.Err -> return viewCheck.convert()
+            is Res.Ok -> if (viewCheck.value == ViewStatus.STALE) return Res.Ok(state)
+        }
         if (isStale(message.sequence, state)) {
-            // 確定済みシーケンスの古い投票は無視する（確定後の自他 Commit の再配信でエラーにしない）
             return Res.Ok(state)
         }
         val pending = requireNextSequence(message.sequence, state) ?: return Res.Err(
@@ -178,7 +215,10 @@ class ReceiveConsensusMessageUseCaseImpl(
         }
 
         val withVote = pending.copy(commits = pending.commits + message.senderId)
-        val votedState = state.copy(pending = state.pending + (message.sequence to withVote))
+        val votedState = state.copy(
+            pending = state.pending + (message.sequence to withVote),
+            lastProgressAtEpochMs = input.currentTimeMs,
+        )
         if (withVote.commits.size < ConsensusRules.quorum(active.size)) {
             return saveState(state, votedState)
         }
@@ -193,6 +233,61 @@ class ReceiveConsensusMessageUseCaseImpl(
             pending = votedState.pending - message.sequence,
         )
         return saveState(votedState, committedState)
+    }
+
+    private fun handleViewChange(
+        input: ReceiveConsensusMessageInput,
+        message: ViewChange,
+        active: Set<String>,
+        state: ConsensusState,
+    ): Res<ConsensusState, KidiErr> {
+        if (message.senderId !in active) {
+            return Res.Err(ConsensusSenderNotActiveErr())
+        }
+        if (message.sequence != state.nextSequence) {
+            if (message.sequence < state.nextSequence) {
+                return Res.Ok(state)
+            }
+            return Res.Err(ConsensusSequenceInvalidErr("sequence must be ${state.nextSequence}"))
+        }
+        if (message.targetView <= state.view) {
+            // 既に移行済み・古い投票は無視する
+            return Res.Ok(state)
+        }
+        if (message.targetView != state.view + 1) {
+            return Res.Err(ConsensusViewInvalidErr("targetView must be ${state.view + 1}"))
+        }
+        val votes = state.votesFor(message.targetView)
+        if (message.senderId in votes) {
+            return Res.Ok(state)
+        }
+        val withVote = votes + message.senderId
+        val next = if (withVote.size >= ConsensusRules.quorum(active.size)) {
+            applyViewChange(state, message.targetView, input.currentTimeMs)
+        } else {
+            state.copy(
+                viewChangeVotes = state.viewChangeVotes + (message.targetView to withVote),
+                lastProgressAtEpochMs = input.currentTimeMs,
+            )
+        }
+        return saveState(state, next)
+    }
+
+    /** view change を確定させる。保留提案と旧 view の投票を破棄し、新 view の leader に委ねる。 */
+    private fun applyViewChange(state: ConsensusState, targetView: Long, currentTimeMs: Long): ConsensusState = state.copy(
+        view = targetView,
+        pending = emptyMap(),
+        viewChangeVotes = emptyMap(),
+        lastProgressAtEpochMs = currentTimeMs,
+    )
+
+    private enum class ViewStatus { CURRENT, STALE }
+
+    /** メッセージの view を検証する。古い view は STALE、未来の view はエラー。 */
+    private fun checkView(view: Long, state: ConsensusState): Res<ViewStatus, KidiErr> = when {
+        view < state.view -> Res.Ok(ViewStatus.STALE)
+        view > state.view -> Res.Err(ConsensusViewInvalidErr("message view $view is ahead of ${state.view}"))
+        else -> Res.Ok(ViewStatus.CURRENT)
     }
 
     /** 確定済み（次シーケンスより古い）シーケンスなら true。 */

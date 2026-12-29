@@ -64,7 +64,7 @@ class ProposeConsensusOperationUseCaseImpl(
         if (state.pending.containsKey(sequence)) {
             return Res.Err(ConsensusOperationPendingErr())
         }
-        val leader = ConsensusRules.leader(active, sequence)
+        val leader = ConsensusRules.leader(active, sequence, state.view)
             ?: return Res.Err(ConsensusSenderNotActiveErr())
         if (input.ownOperatorId != leader) {
             return Res.Err(ConsensusNotLeaderErr())
@@ -77,11 +77,15 @@ class ProposeConsensusOperationUseCaseImpl(
             prepares = setOf(input.ownOperatorId),
         )
 
-        when (val broadcasted = consensusTransport.broadcast(PrePrepare(sequence, input.operation, input.ownOperatorId))) {
+        val prePrepare = PrePrepare(sequence, input.operation, input.ownOperatorId, view = state.view)
+        when (val broadcasted = consensusTransport.broadcast(prePrepare)) {
             is Res.Err -> return Res.Err(ConsensusTransportErr(broadcasted.err.message ?: "broadcast failed", broadcasted.err))
             is Res.Ok -> Unit
         }
-        val newState = state.copy(pending = state.pending + (sequence to pending))
+        val newState = state.copy(
+            pending = state.pending + (sequence to pending),
+            lastProgressAtEpochMs = input.currentTimeMs,
+        )
         when (val saved = consensusStateRepository.save(newState)) {
             is Res.Err -> return saved.convert()
             is Res.Ok -> Unit
