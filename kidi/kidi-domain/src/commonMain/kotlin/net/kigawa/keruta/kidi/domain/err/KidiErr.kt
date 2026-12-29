@@ -84,6 +84,10 @@ class OperatorNotFoundErr : KidiErr("Operator not found")
 
 class VerifierBindingConflictErr : KidiErr("VerifierBinding already exists with different content")
 
+class ConsensusViewChangeTooEarlyErr : KidiErr("view change timeout has not elapsed")
+
+class ConsensusViewInvalidErr(message: String = "view is invalid") : KidiErr(message)
+
 class PresentationIdInvalidErr : KidiErr("presentationId must not be blank")
 
 class PresentationContextInvalidErr : KidiErr("presentation context is invalid")

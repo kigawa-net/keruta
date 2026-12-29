@@ -10,10 +10,12 @@ import net.kigawa.keruta.kidi.domain.consensus.PrePrepare
 import net.kigawa.keruta.kidi.domain.consensus.Prepare
 import net.kigawa.keruta.kidi.domain.consensus.RegisterOperator
 import net.kigawa.keruta.kidi.domain.consensus.RevokeOperator
+import net.kigawa.keruta.kidi.domain.consensus.ViewChange
 import net.kigawa.keruta.kidi.domain.err.ConsensusNotLeaderErr
 import net.kigawa.keruta.kidi.domain.err.ConsensusOperationPendingErr
 import net.kigawa.keruta.kidi.domain.err.ConsensusSenderNotActiveErr
 import net.kigawa.keruta.kidi.domain.err.ConsensusSequenceInvalidErr
+import net.kigawa.keruta.kidi.domain.err.ConsensusViewInvalidErr
 import net.kigawa.keruta.kidi.domain.err.KidiErr
 import net.kigawa.keruta.kidi.domain.operator.Operator
 import net.kigawa.keruta.kidi.usecase.FakeConsensusStateRepository
@@ -211,5 +213,107 @@ class ReceiveConsensusMessageTest {
 
         assertEquals(3L, state.pending.keys.single())
         assertEquals(listOf<ConsensusMessage>(Prepare(3L, "op-b")), transport.broadcasted)
+    }
+
+    @Test
+    fun `ViewChangeのquorumでviewが進み保留提案が破棄される`() = runTest {
+        stateRepository.state = ConsensusState(
+            pending = mapOf(1L to PendingProposal(1L, operation)),
+            viewChangeVotes = mapOf(1L to setOf("op-a", "op-b")),
+        )
+
+        val state = receive("op-c", ViewChange(1L, 1L, "op-c"), currentTimeMs = 2000000L).valueOrThrow()
+
+        assertEquals(1L, state.view)
+        assertTrue(state.pending.isEmpty(), "pending must be cleared")
+        assertTrue(state.viewChangeVotes.isEmpty(), "votes must be cleared")
+        assertEquals(2000000L, state.lastProgressAtEpochMs)
+        assertTrue(transport.broadcasted.isEmpty())
+    }
+
+    @Test
+    fun `ViewChangeがquorum未満なら投票だけ記録される`() = runTest {
+        stateRepository.state = ConsensusState(
+            viewChangeVotes = mapOf(1L to setOf("op-a")),
+        )
+
+        val state = receive("op-b", ViewChange(1L, 1L, "op-b")).valueOrThrow()
+
+        assertEquals(0L, state.view)
+        assertEquals(setOf("op-a", "op-b"), state.votesFor(1L))
+        assertTrue(transport.broadcasted.isEmpty())
+    }
+
+    @Test
+    fun `重複したViewChangeは冪等に処理される`() = runTest {
+        stateRepository.state = ConsensusState(
+            viewChangeVotes = mapOf(1L to setOf("op-a")),
+        )
+
+        val state = receive("op-a", ViewChange(1L, 1L, "op-a")).valueOrThrow()
+
+        assertEquals(setOf("op-a"), state.votesFor(1L))
+        assertEquals(0, stateRepository.saveCount, "state must not be rewritten")
+    }
+
+    @Test
+    fun `古い対象viewのViewChangeは無視される`() = runTest {
+        stateRepository.state = ConsensusState(view = 1L)
+
+        val state = receive("op-b", ViewChange(1L, 1L, "op-b")).valueOrThrow()
+
+        assertEquals(1L, state.view)
+        assertTrue(transport.broadcasted.isEmpty())
+    }
+
+    @Test
+    fun `飛び越える対象viewのViewChangeはエラーになる`() = runTest {
+        val err = receive("op-b", ViewChange(2L, 1L, "op-b")).errOrThrow()
+
+        assertTrue(err is ConsensusViewInvalidErr, "unexpected err: $err")
+    }
+
+    @Test
+    fun `未来のviewのPrePrepareはエラーになる`() = runTest {
+        val err = receive("op-b", PrePrepare(1L, operation, "op-b", view = 1L)).errOrThrow()
+
+        assertTrue(err is ConsensusViewInvalidErr, "unexpected err: $err")
+        assertTrue(transport.broadcasted.isEmpty())
+    }
+
+    @Test
+    fun `古いviewのメッセージは無視される`() = runTest {
+        stateRepository.state = ConsensusState(view = 1L)
+
+        val state = receive("op-b", PrePrepare(1L, operation, "op-a", view = 0L)).valueOrThrow()
+
+        assertTrue(state.pending.isEmpty())
+        assertTrue(transport.broadcasted.isEmpty())
+    }
+
+    @Test
+    fun `view1では新しいleaderのPrePrepareを受け付ける`() = runTest {
+        stateRepository.state = ConsensusState(view = 1L)
+
+        val state = receive("op-c", PrePrepare(1L, operation, "op-b", view = 1L)).valueOrThrow()
+
+        assertEquals(setOf("op-b", "op-c"), state.pending.getValue(1L).prepares)
+        assertEquals(listOf<ConsensusMessage>(Prepare(1L, "op-c", view = 1L)), transport.broadcasted)
+    }
+
+    @Test
+    fun `view1では旧leaderのPrePrepareは拒否される`() = runTest {
+        stateRepository.state = ConsensusState(view = 1L)
+
+        val err = receive("op-c", PrePrepare(1L, operation, "op-a", view = 1L)).errOrThrow()
+
+        assertTrue(err is ConsensusNotLeaderErr, "unexpected err: $err")
+    }
+
+    @Test
+    fun `状態が進むとlastProgressAtが更新される`() = runTest {
+        val state = receive("op-b", PrePrepare(1L, operation, "op-a"), currentTimeMs = 1234567L).valueOrThrow()
+
+        assertEquals(1234567L, state.lastProgressAtEpochMs)
     }
 }
