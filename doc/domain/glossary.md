@@ -104,6 +104,7 @@ keruta プロジェクトで使用される主要な用語を定義する。
 | 匿名認証証明（AnonymousPresentation） | 匿名資格情報の所有・有効性・開示主張をゼロ知識証明（proof）で示す提示。credentialId / GlobalId / 安定仮名を含めない（[kidi-privacy.md](kidi-privacy.md) §4） |
 | 提示チャレンジ（PresentationChallenge） | 匿名提示のために毎回発行する 1 回限り・期限付きのチャレンジ。`audience` / `requestDigest` / 要求する主張名 / 現エポックに束縛する（[kidi-privacy.md](kidi-privacy.md) §4） |
 | 選択的属性開示 | 検証に必要な主張名だけを開示し、要求外の属性を含めないこと。検証結果には主張名だけを残し属性値は残さない（[kidi-privacy.md](kidi-privacy.md) §5） |
+| 述語開示（ClaimPredicate） | 属性の値を明かさずに「条件を満たすこと」だけを証明する開示。演算子（EQUALS / IN_SET / GREATER_THAN_OR_EQUAL / LESS_THAN_OR_EQUAL）と条件値を要求し、端末は充足判定のうえ proof に証明を含める（[kidi-privacy.md](kidi-privacy.md) §5） |
 
 ---
 

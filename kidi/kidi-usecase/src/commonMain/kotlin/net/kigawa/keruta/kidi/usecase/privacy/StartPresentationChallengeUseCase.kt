@@ -4,6 +4,7 @@ import net.kigawa.keruta.kidi.domain.consensus.EpochStore
 import net.kigawa.keruta.kidi.domain.err.KidiErr
 import net.kigawa.keruta.kidi.domain.err.PresentationContextInvalidErr
 import net.kigawa.keruta.kidi.domain.err.PresentationDisclosureInvalidErr
+import net.kigawa.keruta.kidi.domain.err.PresentationPredicateInvalidErr
 import net.kigawa.keruta.kidi.domain.err.PresentationValidityInvalidErr
 import net.kigawa.keruta.kidi.domain.privacy.DisclosureRequest
 import net.kigawa.keruta.kidi.domain.privacy.PresentationChallenge
@@ -11,6 +12,7 @@ import net.kigawa.keruta.kidi.domain.privacy.PresentationChallengeRepository
 import net.kigawa.keruta.kidi.domain.privacy.PresentationContext
 import net.kigawa.keruta.kidi.domain.privacy.PresentationIdGenerator
 import net.kigawa.keruta.kidi.domain.privacy.PresentationNonceGenerator
+import net.kigawa.keruta.kidi.domain.privacy.isWellFormed
 import net.kigawa.kodel.api.err.Res
 
 /**
@@ -53,6 +55,14 @@ class StartPresentationChallengeUseCaseImpl(
         val claimNames = input.disclosureRequest.claimNames
         if (claimNames.any { it.isBlank() } || claimNames.size != claimNames.toSet().size) {
             return Res.Err(PresentationDisclosureInvalidErr())
+        }
+        val predicates = input.disclosureRequest.predicates
+        if (predicates.any { !it.isWellFormed() }) {
+            return Res.Err(PresentationPredicateInvalidErr())
+        }
+        val predicateKeys = predicates.map { it.name to it.operator }
+        if (predicateKeys.size != predicateKeys.toSet().size) {
+            return Res.Err(PresentationPredicateInvalidErr())
         }
         if (input.validForMs <= 0) {
             return Res.Err(PresentationValidityInvalidErr())

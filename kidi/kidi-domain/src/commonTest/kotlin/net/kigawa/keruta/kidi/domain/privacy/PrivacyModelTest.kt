@@ -150,4 +150,61 @@ class PrivacyModelTest {
             Json.decodeFromString(Json.encodeToString(DisclosureRequest(claimNames = listOf("email_verified")))),
         )
     }
+
+    @Test
+    fun `ClaimPredicateのフィールド名でシリアライズされる`() {
+        val predicate = ClaimPredicate(
+            name = "birth_year",
+            operator = PredicateOperator.GREATER_THAN_OR_EQUAL,
+            values = listOf("2008"),
+        )
+
+        val json = Json.encodeToString(predicate)
+
+        assertTrue(json.contains("\"name\":\"birth_year\""), json)
+        assertTrue(json.contains("\"operator\":\"GREATER_THAN_OR_EQUAL\""), json)
+        assertTrue(json.contains("\"values\":[\"2008\"]"), json)
+        assertEquals(predicate, Json.decodeFromString(json))
+    }
+
+    @Test
+    fun `DisclosureRequestは述語を含めてシリアライズされる`() {
+        val request = DisclosureRequest(
+            claimNames = listOf("email_verified"),
+            predicates = listOf(
+                ClaimPredicate(
+                    name = "birth_year",
+                    operator = PredicateOperator.GREATER_THAN_OR_EQUAL,
+                    values = listOf("2008"),
+                ),
+            ),
+        )
+
+        val json = Json.encodeToString(request)
+
+        assertTrue(json.contains("\"claimNames\":[\"email_verified\"]"), json)
+        assertTrue(
+            json.contains("\"predicates\":[{\"name\":\"birth_year\",\"operator\":\"GREATER_THAN_OR_EQUAL\",\"values\":[\"2008\"]}]"),
+            json,
+        )
+        assertEquals(request, Json.decodeFromString(json))
+    }
+
+    @Test
+    fun `VerifiedAnonymousProofは充足した述語名を記録し値を含まない`() {
+        val verified = VerifiedAnonymousProof(
+            presentationId = PresentationId("presentation-1"),
+            epoch = 1L,
+            disclosedClaimNames = listOf("email_verified"),
+            satisfiedPredicates = listOf("birth_year"),
+            verifiedAtEpochMs = 1797530400000,
+        )
+
+        val json = Json.encodeToString(verified)
+
+        assertTrue(json.contains("\"satisfiedPredicates\":[\"birth_year\"]"), json)
+        assertFalse(json.contains("2008"), json)
+        assertFalse(json.contains("2010"), json)
+        assertEquals(verified, Json.decodeFromString(json))
+    }
 }

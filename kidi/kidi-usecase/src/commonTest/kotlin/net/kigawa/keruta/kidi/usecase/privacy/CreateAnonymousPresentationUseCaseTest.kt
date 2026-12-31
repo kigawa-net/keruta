@@ -7,11 +7,15 @@ import net.kigawa.keruta.kidi.domain.err.KidiErr
 import net.kigawa.keruta.kidi.domain.err.PresentationDisclosureInvalidErr
 import net.kigawa.keruta.kidi.domain.err.PresentationDisclosureMismatchErr
 import net.kigawa.keruta.kidi.domain.err.PresentationEpochInvalidErr
+import net.kigawa.keruta.kidi.domain.err.PresentationPredicateInvalidErr
+import net.kigawa.keruta.kidi.domain.err.PresentationPredicateUnsatisfiedErr
 import net.kigawa.keruta.kidi.domain.err.PresentationProofInvalidErr
 import net.kigawa.keruta.kidi.domain.privacy.AnonymousCredential
 import net.kigawa.keruta.kidi.domain.privacy.AnonymousPresentation
 import net.kigawa.keruta.kidi.domain.privacy.AttributeClaim
+import net.kigawa.keruta.kidi.domain.privacy.ClaimPredicate
 import net.kigawa.keruta.kidi.domain.privacy.DisclosureRequest
+import net.kigawa.keruta.kidi.domain.privacy.PredicateOperator
 import net.kigawa.keruta.kidi.domain.privacy.PresentationChallenge
 import net.kigawa.keruta.kidi.domain.privacy.PresentationContext
 import net.kigawa.keruta.kidi.domain.privacy.PresentationId
@@ -204,5 +208,110 @@ class CreateAnonymousPresentationUseCaseTest {
         val err = useCase.execute(CreateAnonymousPresentationInput(credential, challenge)).errOrThrow()
 
         assertTrue(err is PresentationProofInvalidErr, "unexpected err: $err")
+    }
+
+    @Test
+    fun `述語を満たす主張で値を開示せずに提示を生成できる`() = runTest {
+        val predicateChallenge = challenge.copy(
+            disclosureRequest = DisclosureRequest(
+                predicates = listOf(
+                    ClaimPredicate(
+                        name = "birth_year",
+                        operator = PredicateOperator.GREATER_THAN_OR_EQUAL,
+                        values = listOf("2008"),
+                    ),
+                ),
+            ),
+        )
+        val credentialWithYear = credential.copy(
+            claims = credential.claims + AttributeClaim(name = "birth_year", value = "2010"),
+        )
+
+        val presentation = useCase.execute(
+            CreateAnonymousPresentationInput(credentialWithYear, predicateChallenge),
+        ).valueOrThrow()
+
+        assertTrue(presentation.disclosedClaims.isEmpty())
+        assertEquals(credentialWithYear, proofGenerator.lastCredential)
+        assertEquals(predicateChallenge, proofGenerator.lastChallenge)
+
+        val json = Json.encodeToString<AnonymousPresentation>(presentation)
+        assertFalse(json.contains("2010"), json)
+        assertFalse(json.contains("birth_year"), json)
+    }
+
+    @Test
+    fun `述語を満たさない主張では提示を生成しない`() = runTest {
+        val predicate = ClaimPredicate(
+            name = "birth_year",
+            operator = PredicateOperator.GREATER_THAN_OR_EQUAL,
+            values = listOf("2008"),
+        )
+        val predicateChallenge = challenge.copy(disclosureRequest = DisclosureRequest(predicates = listOf(predicate)))
+        val unsatisfied = listOf(
+            AttributeClaim(name = "birth_year", value = "2007"),
+            AttributeClaim(name = "birth_year", value = "twenty"),
+        )
+
+        for (claim in unsatisfied) {
+            val err = useCase.execute(
+                CreateAnonymousPresentationInput(credential.copy(claims = listOf(claim)), predicateChallenge),
+            ).errOrThrow()
+
+            assertTrue(err is PresentationPredicateUnsatisfiedErr, "unexpected err: $err")
+        }
+        val missingErr = useCase.execute(
+            CreateAnonymousPresentationInput(credential.copy(claims = emptyList()), predicateChallenge),
+        ).errOrThrow()
+
+        assertTrue(missingErr is PresentationPredicateUnsatisfiedErr, "unexpected err: $missingErr")
+        assertNull(proofGenerator.lastCredential)
+    }
+
+    @Test
+    fun `EQUALSとIN_SETの述語を評価できる`() = runTest {
+        val equalsChallenge = challenge.copy(
+            disclosureRequest = DisclosureRequest(
+                predicates = listOf(ClaimPredicate(name = "region", operator = PredicateOperator.EQUALS, values = listOf("jp"))),
+            ),
+        )
+        val inSetChallenge = challenge.copy(
+            disclosureRequest = DisclosureRequest(
+                predicates = listOf(ClaimPredicate(name = "region", operator = PredicateOperator.IN_SET, values = listOf("jp", "us"))),
+            ),
+        )
+        val matching = credential.copy(claims = listOf(AttributeClaim(name = "region", value = "jp")))
+
+        useCase.execute(CreateAnonymousPresentationInput(matching, equalsChallenge)).valueOrThrow()
+        useCase.execute(CreateAnonymousPresentationInput(matching, inSetChallenge)).valueOrThrow()
+
+        val mismatched = matching.copy(claims = listOf(AttributeClaim(name = "region", value = "us")))
+        val err = useCase.execute(
+            CreateAnonymousPresentationInput(mismatched, equalsChallenge),
+        ).errOrThrow()
+
+        assertTrue(err is PresentationPredicateUnsatisfiedErr, "unexpected err: $err")
+    }
+
+    @Test
+    fun `整形式でない述語はエラーになりproofを生成しない`() = runTest {
+        val malformedChallenge = challenge.copy(
+            disclosureRequest = DisclosureRequest(
+                predicates = listOf(
+                    ClaimPredicate(
+                        name = "birth_year",
+                        operator = PredicateOperator.GREATER_THAN_OR_EQUAL,
+                        values = listOf("abc"),
+                    ),
+                ),
+            ),
+        )
+
+        val err = useCase.execute(
+            CreateAnonymousPresentationInput(credential, malformedChallenge),
+        ).errOrThrow()
+
+        assertTrue(err is PresentationPredicateInvalidErr, "unexpected err: $err")
+        assertNull(proofGenerator.lastCredential)
     }
 }

@@ -5,8 +5,11 @@ import net.kigawa.keruta.kidi.domain.application.ApplicationId
 import net.kigawa.keruta.kidi.domain.err.KidiErr
 import net.kigawa.keruta.kidi.domain.err.PresentationContextInvalidErr
 import net.kigawa.keruta.kidi.domain.err.PresentationDisclosureInvalidErr
+import net.kigawa.keruta.kidi.domain.err.PresentationPredicateInvalidErr
 import net.kigawa.keruta.kidi.domain.err.PresentationValidityInvalidErr
+import net.kigawa.keruta.kidi.domain.privacy.ClaimPredicate
 import net.kigawa.keruta.kidi.domain.privacy.DisclosureRequest
+import net.kigawa.keruta.kidi.domain.privacy.PredicateOperator
 import net.kigawa.keruta.kidi.domain.privacy.PresentationContext
 import net.kigawa.keruta.kidi.domain.privacy.PresentationId
 import net.kigawa.keruta.kidi.usecase.FakeEpochStore
@@ -123,6 +126,92 @@ class StartPresentationChallengeUseCaseTest {
         val err = useCase.execute(input(validForMs = 0L)).errOrThrow()
 
         assertTrue(err is PresentationValidityInvalidErr, "unexpected err: $err")
+        assertTrue(challengeRepository.saved.isEmpty())
+    }
+
+    @Test
+    fun `述語付きのチャレンジを発行できる`() = runTest {
+        val disclosureRequest = DisclosureRequest(
+            predicates = listOf(
+                ClaimPredicate(
+                    name = "birth_year",
+                    operator = PredicateOperator.GREATER_THAN_OR_EQUAL,
+                    values = listOf("2008"),
+                ),
+                ClaimPredicate(
+                    name = "region",
+                    operator = PredicateOperator.IN_SET,
+                    values = listOf("jp", "us"),
+                ),
+            ),
+        )
+
+        val challenge = useCase.execute(input(disclosureRequest = disclosureRequest)).valueOrThrow()
+
+        assertEquals(disclosureRequest, challenge.disclosureRequest)
+        assertNotNull(challengeRepository.saved["presentation-1"])
+    }
+
+    @Test
+    fun `同一主張名と演算子の重複述語はエラーになり保存されない`() = runTest {
+        val err = useCase.execute(
+            input(
+                disclosureRequest = DisclosureRequest(
+                    predicates = listOf(
+                        ClaimPredicate(
+                            name = "birth_year",
+                            operator = PredicateOperator.GREATER_THAN_OR_EQUAL,
+                            values = listOf("2008"),
+                        ),
+                        ClaimPredicate(
+                            name = "birth_year",
+                            operator = PredicateOperator.GREATER_THAN_OR_EQUAL,
+                            values = listOf("2010"),
+                        ),
+                    ),
+                ),
+            ),
+        ).errOrThrow()
+
+        assertTrue(err is PresentationPredicateInvalidErr, "unexpected err: $err")
+        assertTrue(challengeRepository.saved.isEmpty())
+    }
+
+    @Test
+    fun `同一主張名でも演算子が違えば許容される`() = runTest {
+        val disclosureRequest = DisclosureRequest(
+            predicates = listOf(
+                ClaimPredicate(name = "region", operator = PredicateOperator.EQUALS, values = listOf("jp")),
+                ClaimPredicate(name = "region", operator = PredicateOperator.IN_SET, values = listOf("jp", "us")),
+            ),
+        )
+
+        useCase.execute(input(disclosureRequest = disclosureRequest)).valueOrThrow()
+
+        assertNotNull(challengeRepository.saved["presentation-1"])
+    }
+
+    @Test
+    fun `整形式でない述語はエラーになり保存されない`() = runTest {
+        val malformed = listOf(
+            ClaimPredicate(name = " ", operator = PredicateOperator.EQUALS, values = listOf("jp")),
+            ClaimPredicate(name = "region", operator = PredicateOperator.EQUALS, values = listOf("jp", "us")),
+            ClaimPredicate(name = "region", operator = PredicateOperator.IN_SET),
+            ClaimPredicate(
+                name = "birth_year",
+                operator = PredicateOperator.GREATER_THAN_OR_EQUAL,
+                values = listOf("abc"),
+            ),
+            ClaimPredicate(name = "birth_year", operator = PredicateOperator.LESS_THAN_OR_EQUAL),
+        )
+
+        for (predicate in malformed) {
+            val err = useCase.execute(
+                input(disclosureRequest = DisclosureRequest(predicates = listOf(predicate))),
+            ).errOrThrow()
+
+            assertTrue(err is PresentationPredicateInvalidErr, "unexpected err: $err")
+        }
         assertTrue(challengeRepository.saved.isEmpty())
     }
 }

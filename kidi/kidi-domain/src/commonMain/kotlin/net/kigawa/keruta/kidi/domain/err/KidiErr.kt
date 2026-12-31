@@ -111,6 +111,10 @@ class PresentationProofInvalidErr(
 
 class PresentationDisclosureMismatchErr : KidiErr("disclosed claims do not match the request")
 
+class PresentationPredicateInvalidErr : KidiErr("claim predicate is invalid")
+
+class PresentationPredicateUnsatisfiedErr : KidiErr("claim predicate is not satisfied")
+
 class CredentialIssuanceRequestInvalidErr : KidiErr("credential issuance request is invalid")
 
 class CredentialIssuanceEpochInvalidErr : KidiErr("credential issuance epoch is not current")

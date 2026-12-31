@@ -12,7 +12,9 @@ import net.kigawa.keruta.kidi.domain.err.PresentationKeyNotFoundErr
 import net.kigawa.keruta.kidi.domain.err.PresentationProofInvalidErr
 import net.kigawa.keruta.kidi.domain.privacy.AnonymousPresentation
 import net.kigawa.keruta.kidi.domain.privacy.AttributeClaim
+import net.kigawa.keruta.kidi.domain.privacy.ClaimPredicate
 import net.kigawa.keruta.kidi.domain.privacy.DisclosureRequest
+import net.kigawa.keruta.kidi.domain.privacy.PredicateOperator
 import net.kigawa.keruta.kidi.domain.privacy.PresentationChallenge
 import net.kigawa.keruta.kidi.domain.privacy.PresentationContext
 import net.kigawa.keruta.kidi.domain.privacy.PresentationId
@@ -294,5 +296,36 @@ class VerifyAnonymousPresentationUseCaseTest {
 
         assertTrue(err is PresentationChallengeNotFoundErr, "unexpected err: $err")
         assertEquals(1, proofVerifier.verifyCount)
+    }
+
+    @Test
+    fun `述語付きチャレンジの検証結果に充足した述語名が記録される`() = runTest {
+        val predicateChallenge = challenge.copy(
+            disclosureRequest = DisclosureRequest(
+                predicates = listOf(
+                    ClaimPredicate(
+                        name = "birth_year",
+                        operator = PredicateOperator.GREATER_THAN_OR_EQUAL,
+                        values = listOf("2008"),
+                    ),
+                    ClaimPredicate(
+                        name = "region",
+                        operator = PredicateOperator.IN_SET,
+                        values = listOf("jp", "us"),
+                    ),
+                ),
+            ),
+        )
+        seedChallenge(predicateChallenge)
+        val predicatePresentation = presentation.copy(disclosedClaims = emptyList())
+
+        val verified = useCase.execute(input(presentation = predicatePresentation)).valueOrThrow()
+
+        assertTrue(verified.disclosedClaimNames.isEmpty())
+        assertEquals(listOf("birth_year", "region"), verified.satisfiedPredicates)
+
+        val json = Json.encodeToString(verified)
+        assertFalse(json.contains("2008"), json)
+        assertFalse(json.contains("jp"), json)
     }
 }

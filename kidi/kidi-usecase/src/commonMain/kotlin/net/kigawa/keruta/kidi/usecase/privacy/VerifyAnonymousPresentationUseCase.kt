@@ -111,6 +111,7 @@ class VerifyAnonymousPresentationUseCaseImpl(
                 presentationId = presentation.presentationId,
                 epoch = presentation.epoch,
                 disclosedClaimNames = disclosedNames,
+                satisfiedPredicates = challenge.disclosureRequest.predicates.map { it.name }.distinct(),
                 verifiedAtEpochMs = input.currentTimeMs,
             ),
         )

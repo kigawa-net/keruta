@@ -192,3 +192,54 @@ kidi/
   unblind 失敗・結果不一致の拒否、開始→発行→完了の 2 往復フロー
 
 検証コマンド: `env JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 LANG=C.utf8 LC_ALL=C.utf8 ./gradlew -Dorg.gradle.jvmargs="-Xmx2048m -Dfile.encoding=UTF-8 -XX:TieredStopAtLevel=1" ktlintFormat ktlintCheck :kidi:kidi-domain:jvmTest :kidi:kidi-usecase:jvmTest`
+
+---
+
+# Phase 7-3: 選択的属性開示の述語開示（predicate disclosure）
+
+対応 Issue: Forgejo #37（https://git.kigawa.net/kigawa-net/keruta/issues/37）
+
+## 実装方針
+
+選択的属性開示に述語開示を追加する。属性の値を明かさずに「条件を満たすこと」だけを
+要求・証明できるようにする（kidi-privacy.md §5）。
+
+- 対象: 述語の要求モデル（`ClaimPredicate` / `PredicateOperator`）、チャレンジ発行時の検証、
+  提示生成時の端末側充足判定、検証結果への述語名記録
+- 対象外（後続）: 述語を zero-knowledge に証明する proof の暗号実装（proof ポートの実装側の責務）
+
+### 設計上の制約
+
+- 述語要求に含むのは主張名・演算子・条件値（しきい値や集合）。ユーザーの属性値は含めない
+- EQUALS は値 1 個、IN_SET は 1 個以上、GREATER_THAN_OR_EQUAL / LESS_THAN_OR_EQUAL は
+  数値 1 個。整形式でない述語・同一主張名×同一演算子の重複は拒否する
+- 端末は提示の生成前に主張が述語を満たすかを判定し、満たさない・主張が無い・値が数値で
+  ない場合は提示を生成しない（proof の生成を試みない）
+- 検証結果 `VerifiedAnonymousProof` には満たした述語の主張名だけを記録し、条件値や
+  属性値は含めない
+
+### モデル（domain 層）
+
+| 種別 | 名前 | 内容 |
+|---|---|---|
+| 列挙 | `PredicateOperator` | EQUALS / IN_SET / GREATER_THAN_OR_EQUAL / LESS_THAN_OR_EQUAL |
+| モデル | `ClaimPredicate` | 主張名・演算子・条件値 |
+| 拡張関数 | `isWellFormed()` / `isSatisfiedBy()` | 整形式判定・端末側の充足判定 |
+| 追記 | `DisclosureRequest.predicates` / `VerifiedAnonymousProof.satisfiedPredicates` | 述語要求と充足記録 |
+| エラー | `PresentationPredicateInvalidErr` / `PresentationPredicateUnsatisfiedErr` | 不正な述語 / 未充足 |
+
+### ユースケースの変更
+
+- `StartPresentationChallengeUseCase` — 述語の整形式・重複検証を追加
+- `CreateAnonymousPresentationUseCase` — 要求述語の整形式確認と充足判定を追加（未充足なら生成しない）
+- `VerifyAnonymousPresentationUseCase` — 検証結果に `satisfiedPredicates` を記録
+
+## テスト方針
+
+- `ClaimPredicateTest`（新規）— 各演算子の充足/不充足・整形式判定
+- `PrivacyModelTest` — 述語の JSON 契約、検証結果への述語名記録（値を含まない）
+- `StartPresentationChallengeUseCaseTest` — 述語付きチャレンジ、重複・整形式でない述語の拒否
+- `CreateAnonymousPresentationUseCaseTest` — 述語充足で値を開示せずに生成、未充足・不正述語で生成しない
+- `VerifyAnonymousPresentationUseCaseTest` — 検証結果への述語名記録と値の非含有
+
+検証コマンド: `env JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 LANG=C.utf8 LC_ALL=C.utf8 ./gradlew -Dorg.gradle.jvmargs="-Xmx2048m -Dfile.encoding=UTF-8 -XX:TieredStopAtLevel=1" ktlintFormat ktlintCheck :kidi:kidi-domain:jvmTest :kidi:kidi-usecase:jvmTest`

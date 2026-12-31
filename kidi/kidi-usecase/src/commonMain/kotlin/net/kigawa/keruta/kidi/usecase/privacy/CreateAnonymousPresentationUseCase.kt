@@ -4,12 +4,16 @@ import net.kigawa.keruta.kidi.domain.err.KidiErr
 import net.kigawa.keruta.kidi.domain.err.PresentationDisclosureInvalidErr
 import net.kigawa.keruta.kidi.domain.err.PresentationDisclosureMismatchErr
 import net.kigawa.keruta.kidi.domain.err.PresentationEpochInvalidErr
+import net.kigawa.keruta.kidi.domain.err.PresentationPredicateInvalidErr
+import net.kigawa.keruta.kidi.domain.err.PresentationPredicateUnsatisfiedErr
 import net.kigawa.keruta.kidi.domain.err.PresentationProofInvalidErr
 import net.kigawa.keruta.kidi.domain.privacy.AnonymousCredential
 import net.kigawa.keruta.kidi.domain.privacy.AnonymousPresentation
 import net.kigawa.keruta.kidi.domain.privacy.AnonymousProofGenerator
 import net.kigawa.keruta.kidi.domain.privacy.AttributeClaim
 import net.kigawa.keruta.kidi.domain.privacy.PresentationChallenge
+import net.kigawa.keruta.kidi.domain.privacy.isSatisfiedBy
+import net.kigawa.keruta.kidi.domain.privacy.isWellFormed
 import net.kigawa.kodel.api.err.Res
 
 /**
@@ -67,6 +71,16 @@ class CreateAnonymousPresentationUseCaseImpl(
         for (name in requiredNames) {
             val value = available[name] ?: return Res.Err(PresentationDisclosureMismatchErr())
             disclosed += AttributeClaim(name = name, value = value)
+        }
+
+        for (predicate in challenge.disclosureRequest.predicates) {
+            if (!predicate.isWellFormed()) {
+                return Res.Err(PresentationPredicateInvalidErr())
+            }
+            val claim = available[predicate.name]?.let { AttributeClaim(name = predicate.name, value = it) }
+            if (!predicate.isSatisfiedBy(claim)) {
+                return Res.Err(PresentationPredicateUnsatisfiedErr())
+            }
         }
 
         val proof = when (val generated = proofGenerator.generateProof(credential, challenge, disclosed)) {
