@@ -7,11 +7,13 @@ import net.kigawa.keruta.kidi.domain.err.PresentationEpochInvalidErr
 import net.kigawa.keruta.kidi.domain.err.PresentationPredicateInvalidErr
 import net.kigawa.keruta.kidi.domain.err.PresentationPredicateUnsatisfiedErr
 import net.kigawa.keruta.kidi.domain.err.PresentationProofInvalidErr
+import net.kigawa.keruta.kidi.domain.err.RevocationWitnessInvalidErr
 import net.kigawa.keruta.kidi.domain.privacy.AnonymousCredential
 import net.kigawa.keruta.kidi.domain.privacy.AnonymousPresentation
 import net.kigawa.keruta.kidi.domain.privacy.AnonymousProofGenerator
 import net.kigawa.keruta.kidi.domain.privacy.AttributeClaim
 import net.kigawa.keruta.kidi.domain.privacy.PresentationChallenge
+import net.kigawa.keruta.kidi.domain.privacy.RevocationWitness
 import net.kigawa.keruta.kidi.domain.privacy.isSatisfiedBy
 import net.kigawa.keruta.kidi.domain.privacy.isWellFormed
 import net.kigawa.kodel.api.err.Res
@@ -21,10 +23,12 @@ import net.kigawa.kodel.api.err.Res
  *
  * @param credential 端末が保持する匿名資格情報
  * @param challenge 調整ノードから受け取った提示チャレンジ
+ * @param revocationWitness 現在の失効アキュムレータに対する非会員 witness
  */
 data class CreateAnonymousPresentationInput(
     val credential: AnonymousCredential,
     val challenge: PresentationChallenge,
+    val revocationWitness: RevocationWitness,
 )
 
 /**
@@ -49,6 +53,10 @@ class CreateAnonymousPresentationUseCaseImpl(
         }
         if (credential.credentialSecret.isBlank()) {
             return Res.Err(PresentationProofInvalidErr("credential secret must not be blank"))
+        }
+        val witness = input.revocationWitness
+        if (witness.epoch != challenge.epoch || witness.version < 0 || witness.value.isBlank()) {
+            return Res.Err(RevocationWitnessInvalidErr())
         }
 
         val available = mutableMapOf<String, String>()
@@ -83,7 +91,7 @@ class CreateAnonymousPresentationUseCaseImpl(
             }
         }
 
-        val proof = when (val generated = proofGenerator.generateProof(credential, challenge, disclosed)) {
+        val proof = when (val generated = proofGenerator.generateProof(credential, challenge, disclosed, witness)) {
             is Res.Err -> return generated.convert()
             is Res.Ok -> generated.value
         }

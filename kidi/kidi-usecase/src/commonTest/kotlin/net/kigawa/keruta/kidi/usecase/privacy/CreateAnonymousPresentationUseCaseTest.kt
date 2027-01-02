@@ -10,6 +10,7 @@ import net.kigawa.keruta.kidi.domain.err.PresentationEpochInvalidErr
 import net.kigawa.keruta.kidi.domain.err.PresentationPredicateInvalidErr
 import net.kigawa.keruta.kidi.domain.err.PresentationPredicateUnsatisfiedErr
 import net.kigawa.keruta.kidi.domain.err.PresentationProofInvalidErr
+import net.kigawa.keruta.kidi.domain.err.RevocationWitnessInvalidErr
 import net.kigawa.keruta.kidi.domain.privacy.AnonymousCredential
 import net.kigawa.keruta.kidi.domain.privacy.AnonymousPresentation
 import net.kigawa.keruta.kidi.domain.privacy.AttributeClaim
@@ -19,6 +20,7 @@ import net.kigawa.keruta.kidi.domain.privacy.PredicateOperator
 import net.kigawa.keruta.kidi.domain.privacy.PresentationChallenge
 import net.kigawa.keruta.kidi.domain.privacy.PresentationContext
 import net.kigawa.keruta.kidi.domain.privacy.PresentationId
+import net.kigawa.keruta.kidi.domain.privacy.RevocationWitness
 import net.kigawa.keruta.kidi.usecase.FakeAnonymousProofGenerator
 import net.kigawa.kodel.api.err.Res
 import kotlin.test.Test
@@ -54,6 +56,14 @@ class CreateAnonymousPresentationUseCaseTest {
         ),
     )
 
+    private val witness = RevocationWitness(epoch = 3L, version = 1L, value = "witness-1")
+
+    private fun input(
+        credential: AnonymousCredential = this.credential,
+        challenge: PresentationChallenge = this.challenge,
+        revocationWitness: RevocationWitness = this.witness,
+    ) = CreateAnonymousPresentationInput(credential, challenge, revocationWitness)
+
     private fun <T> Res<T, KidiErr>.valueOrThrow(): T = when (this) {
         is Res.Ok -> value
         is Res.Err -> fail("Expected Ok but got Err: ${err.message}")
@@ -67,7 +77,7 @@ class CreateAnonymousPresentationUseCaseTest {
     @Test
     fun `要求された主張だけが開示され秘密や余分な主張は含まれない`() = runTest {
         val presentation = useCase.execute(
-            CreateAnonymousPresentationInput(credential, challenge),
+            input(credential, challenge),
         ).valueOrThrow()
 
         assertEquals(PresentationId("presentation-1"), presentation.presentationId)
@@ -80,6 +90,7 @@ class CreateAnonymousPresentationUseCaseTest {
         assertEquals(listOf(AttributeClaim(name = "email_verified", value = "true")), proofGenerator.lastDisclosedClaims)
         assertEquals(credential, proofGenerator.lastCredential)
         assertEquals(challenge, proofGenerator.lastChallenge)
+        assertEquals(witness, proofGenerator.lastRevocationWitness)
 
         val json = Json.encodeToString<AnonymousPresentation>(presentation)
         assertFalse(json.contains("top-secret"), json)
@@ -90,7 +101,7 @@ class CreateAnonymousPresentationUseCaseTest {
     @Test
     fun `要求が空なら主張を開示しない`() = runTest {
         val presentation = useCase.execute(
-            CreateAnonymousPresentationInput(
+            input(
                 credential,
                 challenge.copy(disclosureRequest = DisclosureRequest()),
             ),
@@ -103,7 +114,7 @@ class CreateAnonymousPresentationUseCaseTest {
     @Test
     fun `資格情報に無い要求主張はエラーになりproofを生成しない`() = runTest {
         val err = useCase.execute(
-            CreateAnonymousPresentationInput(
+            input(
                 credential,
                 challenge.copy(
                     disclosureRequest = DisclosureRequest(
@@ -120,7 +131,7 @@ class CreateAnonymousPresentationUseCaseTest {
     @Test
     fun `エポックが一致しない資格情報は使えない`() = runTest {
         val err = useCase.execute(
-            CreateAnonymousPresentationInput(credential.copy(epoch = 2L), challenge),
+            input(credential.copy(epoch = 2L), challenge),
         ).errOrThrow()
 
         assertTrue(err is PresentationEpochInvalidErr, "unexpected err: $err")
@@ -130,7 +141,7 @@ class CreateAnonymousPresentationUseCaseTest {
     @Test
     fun `空の秘密はエラーになる`() = runTest {
         val err = useCase.execute(
-            CreateAnonymousPresentationInput(credential.copy(credentialSecret = " "), challenge),
+            input(credential.copy(credentialSecret = " "), challenge),
         ).errOrThrow()
 
         assertTrue(err is PresentationProofInvalidErr, "unexpected err: $err")
@@ -140,7 +151,7 @@ class CreateAnonymousPresentationUseCaseTest {
     @Test
     fun `資格情報に空または重複した主張があるとエラーになる`() = runTest {
         val blankErr = useCase.execute(
-            CreateAnonymousPresentationInput(
+            input(
                 credential.copy(
                     claims = listOf(
                         AttributeClaim(name = "email_verified", value = "true"),
@@ -151,7 +162,7 @@ class CreateAnonymousPresentationUseCaseTest {
             ),
         ).errOrThrow()
         val duplicateErr = useCase.execute(
-            CreateAnonymousPresentationInput(
+            input(
                 credential.copy(
                     claims = listOf(
                         AttributeClaim(name = "email_verified", value = "true"),
@@ -170,13 +181,13 @@ class CreateAnonymousPresentationUseCaseTest {
     @Test
     fun `チャレンジの開示要求に空または重複した主張名があるとエラーになる`() = runTest {
         val blankErr = useCase.execute(
-            CreateAnonymousPresentationInput(
+            input(
                 credential,
                 challenge.copy(disclosureRequest = DisclosureRequest(claimNames = listOf(" "))),
             ),
         ).errOrThrow()
         val duplicateErr = useCase.execute(
-            CreateAnonymousPresentationInput(
+            input(
                 credential,
                 challenge.copy(
                     disclosureRequest = DisclosureRequest(
@@ -195,7 +206,7 @@ class CreateAnonymousPresentationUseCaseTest {
     fun `proof生成が失敗したらエラーを伝播する`() = runTest {
         proofGenerator.failWith = PresentationProofInvalidErr("proof generation failed")
 
-        val err = useCase.execute(CreateAnonymousPresentationInput(credential, challenge)).errOrThrow()
+        val err = useCase.execute(input(credential, challenge)).errOrThrow()
 
         assertTrue(err is PresentationProofInvalidErr, "unexpected err: $err")
         assertEquals("proof generation failed", err.message)
@@ -205,7 +216,7 @@ class CreateAnonymousPresentationUseCaseTest {
     fun `空のproofはエラーになる`() = runTest {
         proofGenerator.proof = " "
 
-        val err = useCase.execute(CreateAnonymousPresentationInput(credential, challenge)).errOrThrow()
+        val err = useCase.execute(input(credential, challenge)).errOrThrow()
 
         assertTrue(err is PresentationProofInvalidErr, "unexpected err: $err")
     }
@@ -228,7 +239,7 @@ class CreateAnonymousPresentationUseCaseTest {
         )
 
         val presentation = useCase.execute(
-            CreateAnonymousPresentationInput(credentialWithYear, predicateChallenge),
+            input(credentialWithYear, predicateChallenge),
         ).valueOrThrow()
 
         assertTrue(presentation.disclosedClaims.isEmpty())
@@ -255,13 +266,13 @@ class CreateAnonymousPresentationUseCaseTest {
 
         for (claim in unsatisfied) {
             val err = useCase.execute(
-                CreateAnonymousPresentationInput(credential.copy(claims = listOf(claim)), predicateChallenge),
+                input(credential.copy(claims = listOf(claim)), predicateChallenge),
             ).errOrThrow()
 
             assertTrue(err is PresentationPredicateUnsatisfiedErr, "unexpected err: $err")
         }
         val missingErr = useCase.execute(
-            CreateAnonymousPresentationInput(credential.copy(claims = emptyList()), predicateChallenge),
+            input(credential.copy(claims = emptyList()), predicateChallenge),
         ).errOrThrow()
 
         assertTrue(missingErr is PresentationPredicateUnsatisfiedErr, "unexpected err: $missingErr")
@@ -282,12 +293,12 @@ class CreateAnonymousPresentationUseCaseTest {
         )
         val matching = credential.copy(claims = listOf(AttributeClaim(name = "region", value = "jp")))
 
-        useCase.execute(CreateAnonymousPresentationInput(matching, equalsChallenge)).valueOrThrow()
-        useCase.execute(CreateAnonymousPresentationInput(matching, inSetChallenge)).valueOrThrow()
+        useCase.execute(input(matching, equalsChallenge)).valueOrThrow()
+        useCase.execute(input(matching, inSetChallenge)).valueOrThrow()
 
         val mismatched = matching.copy(claims = listOf(AttributeClaim(name = "region", value = "us")))
         val err = useCase.execute(
-            CreateAnonymousPresentationInput(mismatched, equalsChallenge),
+            input(mismatched, equalsChallenge),
         ).errOrThrow()
 
         assertTrue(err is PresentationPredicateUnsatisfiedErr, "unexpected err: $err")
@@ -308,10 +319,34 @@ class CreateAnonymousPresentationUseCaseTest {
         )
 
         val err = useCase.execute(
-            CreateAnonymousPresentationInput(credential, malformedChallenge),
+            input(credential, malformedChallenge),
         ).errOrThrow()
 
         assertTrue(err is PresentationPredicateInvalidErr, "unexpected err: $err")
+        assertNull(proofGenerator.lastCredential)
+    }
+
+    @Test
+    fun `失効witnessのエポックがチャレンジと一致しないとエラーになる`() = runTest {
+        val err = useCase.execute(
+            input(revocationWitness = witness.copy(epoch = 2L)),
+        ).errOrThrow()
+
+        assertTrue(err is RevocationWitnessInvalidErr, "unexpected err: $err")
+        assertNull(proofGenerator.lastCredential)
+    }
+
+    @Test
+    fun `空の失効witnessはエラーになりproofを生成しない`() = runTest {
+        val blankValueErr = useCase.execute(
+            input(revocationWitness = witness.copy(value = " ")),
+        ).errOrThrow()
+        val negativeVersionErr = useCase.execute(
+            input(revocationWitness = witness.copy(version = -1L)),
+        ).errOrThrow()
+
+        assertTrue(blankValueErr is RevocationWitnessInvalidErr, "unexpected err: $blankValueErr")
+        assertTrue(negativeVersionErr is RevocationWitnessInvalidErr, "unexpected err: $negativeVersionErr")
         assertNull(proofGenerator.lastCredential)
     }
 }

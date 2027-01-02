@@ -243,3 +243,61 @@ kidi/
 - `VerifyAnonymousPresentationUseCaseTest` — 検証結果への述語名記録と値の非含有
 
 検証コマンド: `env JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 LANG=C.utf8 LC_ALL=C.utf8 ./gradlew -Dorg.gradle.jvmargs="-Xmx2048m -Dfile.encoding=UTF-8 -XX:TieredStopAtLevel=1" ktlintFormat ktlintCheck :kidi:kidi-domain:jvmTest :kidi:kidi-usecase:jvmTest`
+
+---
+
+# Phase 7-4: 失効アキュムレータと witness の提示検証統合
+
+対応 Issue: Forgejo #39（https://git.kigawa.net/kigawa-net/keruta/issues/39）
+
+## 実装方針
+
+credentialId を明かさずに「提示する資格情報が失効していない」ことを証明できるよう、
+失効アキュムレータのモデル・更新・witness 発行と、提示生成・検証・合意適用への統合を
+暗号方式から独立して定義する（kidi-privacy.md §6）。
+
+- 対象: アキュムレータ更新（冪等）、witness 生成、提示生成/検証への統合、合意適用での更新
+- 対象外（後続）: 累積値計算・非会員証明の暗号実装、witness の更新配布プロトコル
+
+### 設計上の制約
+
+- `RevocationAccumulator` は公開状態（epoch / version / value）のみで、個々の credentialId を含まない
+- `RevocationWitness` は端末のみ保持（epoch / version / value）。credential の秘密を含まない
+- アキュムレータの追加は冪等（同じ credentialId の再追加は同じ状態を返す）
+- 提示生成は現エポックの witness を要求し、エポック不一致・空・負の版を拒否
+- 提示検証は現時点のアキュムレータを必須とし（無い・不整合は拒否）、proof 検証へ渡す。
+  検証結果にはアキュムレータの版だけを記録する
+- `ApplyConsensusOperationsUseCase` は `RevokeCredential` 適用時に失効レジストリと同じエポックの
+  アキュムレータを更新する
+
+### モデル・ポート（domain 層）
+
+| 種別 | 名前 | 内容 |
+|---|---|---|
+| モデル | `RevocationAccumulator` | エポック・版・累積値（公開状態） |
+| モデル | `RevocationWitness` | エポック・版・witness 値（端末保持） |
+| ポート | `RevocationAccumulatorRepository` | findCurrent / save |
+| ポート | `RevocationAccumulatorUpdater` | initial / add（add は冪等） |
+| ポート | `RevocationWitnessProvider` | witness(accumulator, credential) |
+| 変更 | `AnonymousProofGenerator` / `AnonymousProofVerifier` | witness / accumulator 引数を追加 |
+| 変更 | `VerifiedAnonymousProof` | `revocationVersion` を追加 |
+| エラー | `RevocationAccumulatorInvalidErr` / `RevocationAccumulatorNotFoundErr` / `RevocationAccumulatorUpdateErr` / `RevocationWitnessInvalidErr` / `RevocationWitnessGenerationErr` | |
+
+### ユースケース
+
+- 新規 `UpdateRevocationAccumulatorUseCase` — 初期化・冪等追加・版の整合確認・保存
+- 新規 `CreateRevocationWitnessUseCase` — 最新アキュムレータ取得 → witness 生成 → 整合確認
+- 変更 `CreateAnonymousPresentationUseCase` — witness 検証と proof 生成器への伝播
+- 変更 `VerifyAnonymousPresentationUseCase` — 現アキュムレータ取得・検証・版の記録
+- 変更 `ApplyConsensusOperationsUseCase` — `RevokeCredential` 適用時のアキュムレータ更新
+
+## テスト方針
+
+- `UpdateRevocationAccumulatorUseCaseTest` — 初期化・版の加算・再追加の冪等性・入力/更新結果/保存状態の不整合拒否
+- `CreateRevocationWitnessUseCaseTest` — witness 生成と秘密の非含有、アキュムレータ不在・不整合、生成結果の不整合拒否
+- `CreateAnonymousPresentationUseCaseTest` — witness のエポック・値・版の拒否、生成器への伝播
+- `VerifyAnonymousPresentationUseCaseTest` — 現アキュムレータの取得・不整合拒否、検証器への伝播、版の記録
+- `ApplyConsensusOperationsTest` — 失効オペレーション適用でアキュムレータが更新されること
+- `PrivacyModelTest` — アキュムレータ・witness・検証結果の JSON 契約
+
+検証コマンド: `env JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 LANG=C.utf8 LC_ALL=C.utf8 ./gradlew -Dorg.gradle.jvmargs="-Xmx2048m -Dfile.encoding=UTF-8 -XX:TieredStopAtLevel=1" ktlintFormat ktlintCheck :kidi:kidi-domain:jvmTest :kidi:kidi-usecase:jvmTest`

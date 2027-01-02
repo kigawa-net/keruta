@@ -39,6 +39,11 @@ import net.kigawa.keruta.kidi.domain.privacy.PresentationId
 import net.kigawa.keruta.kidi.domain.privacy.PresentationIdGenerator
 import net.kigawa.keruta.kidi.domain.privacy.PresentationKeyRepository
 import net.kigawa.keruta.kidi.domain.privacy.PresentationNonceGenerator
+import net.kigawa.keruta.kidi.domain.privacy.RevocationAccumulator
+import net.kigawa.keruta.kidi.domain.privacy.RevocationAccumulatorRepository
+import net.kigawa.keruta.kidi.domain.privacy.RevocationAccumulatorUpdater
+import net.kigawa.keruta.kidi.domain.privacy.RevocationWitness
+import net.kigawa.keruta.kidi.domain.privacy.RevocationWitnessProvider
 import net.kigawa.keruta.kidi.domain.revocation.CredentialRevocationRepository
 import net.kigawa.keruta.kidi.domain.revocation.RevocationRecord
 import net.kigawa.keruta.kidi.domain.session.AuthSession
@@ -410,16 +415,19 @@ internal class FakeAnonymousProofGenerator : AnonymousProofGenerator {
     var lastCredential: AnonymousCredential? = null
     var lastChallenge: PresentationChallenge? = null
     var lastDisclosedClaims: List<AttributeClaim>? = null
+    var lastRevocationWitness: RevocationWitness? = null
     var proof: String = "proof-1"
 
     override fun generateProof(
         credential: AnonymousCredential,
         challenge: PresentationChallenge,
         disclosedClaims: List<AttributeClaim>,
+        revocationWitness: RevocationWitness,
     ): Res<String, KidiErr> {
         lastCredential = credential
         lastChallenge = challenge
         lastDisclosedClaims = disclosedClaims
+        lastRevocationWitness = revocationWitness
         failWith?.let { return Res.Err(it) }
         return Res.Ok(proof)
     }
@@ -432,16 +440,19 @@ internal class FakeAnonymousProofVerifier : AnonymousProofVerifier {
     var lastVerificationKey: String? = null
     var lastChallenge: PresentationChallenge? = null
     var lastPresentation: AnonymousPresentation? = null
+    var lastRevocationAccumulator: RevocationAccumulator? = null
     var verifyCount: Int = 0
 
     override fun verify(
         verificationKey: String,
         challenge: PresentationChallenge,
         presentation: AnonymousPresentation,
+        revocationAccumulator: RevocationAccumulator,
     ): Res<Unit, KidiErr> {
         lastVerificationKey = verificationKey
         lastChallenge = challenge
         lastPresentation = presentation
+        lastRevocationAccumulator = revocationAccumulator
         verifyCount += 1
         failWith?.let { return Res.Err(it) }
         return Res.Ok(Unit)
@@ -525,5 +536,81 @@ internal class FakeAnonymousCredentialIssuer : AnonymousCredentialIssuer {
             epoch = request.epoch,
         )
         return Res.Ok(responseOverride ?: response)
+    }
+}
+
+/** テスト用のインメモリ実装。 */
+internal class FakeRevocationAccumulatorRepository(
+    initial: List<RevocationAccumulator> = emptyList(),
+) : RevocationAccumulatorRepository {
+
+    val saved: MutableMap<Long, RevocationAccumulator> = initial.associateBy { it.epoch }.toMutableMap()
+
+    override fun findCurrent(epoch: Long): Res<RevocationAccumulator?, KidiErr> = Res.Ok(saved[epoch])
+
+    override fun save(accumulator: RevocationAccumulator): Res<Unit, KidiErr> {
+        saved[accumulator.epoch] = accumulator
+        return Res.Ok(Unit)
+    }
+}
+
+/** テスト用。credentialId の集合から版と値を作り、再追加は冪等に返す。 */
+internal class FakeRevocationAccumulatorUpdater : RevocationAccumulatorUpdater {
+
+    var initialFailWith: KidiErr? = null
+    var addFailWith: KidiErr? = null
+    var initialResultOverride: RevocationAccumulator? = null
+    var addResultOverride: RevocationAccumulator? = null
+    var addCount: Int = 0
+    var lastAddedCredentialId: String? = null
+    private val members: MutableMap<String, MutableSet<String>> = mutableMapOf()
+
+    override fun initial(epoch: Long): Res<RevocationAccumulator, KidiErr> {
+        initialFailWith?.let { return Res.Err(it) }
+        initialResultOverride?.let { return Res.Ok(it) }
+        val value = "acc-$epoch-v0"
+        members[value] = mutableSetOf()
+        return Res.Ok(RevocationAccumulator(epoch = epoch, version = 0L, value = value))
+    }
+
+    override fun add(
+        accumulator: RevocationAccumulator,
+        credentialId: String,
+    ): Res<RevocationAccumulator, KidiErr> {
+        addCount += 1
+        lastAddedCredentialId = credentialId
+        addFailWith?.let { return Res.Err(it) }
+        addResultOverride?.let { return Res.Ok(it) }
+        val set = members.getOrPut(accumulator.value) { mutableSetOf() }
+        if (!set.add(credentialId)) {
+            return Res.Ok(accumulator)
+        }
+        val nextValue = "acc-${accumulator.epoch}-v${accumulator.version + 1}-${set.size}"
+        members[nextValue] = set.toMutableSet()
+        return Res.Ok(accumulator.copy(version = accumulator.version + 1, value = nextValue))
+    }
+}
+
+/** テスト用。witness 生成入力を記録し、指定したエラーで失敗させられる。 */
+internal class FakeRevocationWitnessProvider : RevocationWitnessProvider {
+
+    var failWith: KidiErr? = null
+    var resultOverride: RevocationWitness? = null
+    var lastAccumulator: RevocationAccumulator? = null
+    var lastCredential: AnonymousCredential? = null
+
+    override fun witness(
+        accumulator: RevocationAccumulator,
+        credential: AnonymousCredential,
+    ): Res<RevocationWitness, KidiErr> {
+        lastAccumulator = accumulator
+        lastCredential = credential
+        failWith?.let { return Res.Err(it) }
+        val witness = RevocationWitness(
+            epoch = accumulator.epoch,
+            version = accumulator.version,
+            value = "witness-${accumulator.value}",
+        )
+        return Res.Ok(resultOverride ?: witness)
     }
 }

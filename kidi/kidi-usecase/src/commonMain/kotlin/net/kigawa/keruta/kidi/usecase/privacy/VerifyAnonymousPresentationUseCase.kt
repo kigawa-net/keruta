@@ -8,10 +8,13 @@ import net.kigawa.keruta.kidi.domain.err.PresentationDisclosureMismatchErr
 import net.kigawa.keruta.kidi.domain.err.PresentationEpochInvalidErr
 import net.kigawa.keruta.kidi.domain.err.PresentationKeyNotFoundErr
 import net.kigawa.keruta.kidi.domain.err.PresentationProofInvalidErr
+import net.kigawa.keruta.kidi.domain.err.RevocationAccumulatorInvalidErr
+import net.kigawa.keruta.kidi.domain.err.RevocationAccumulatorNotFoundErr
 import net.kigawa.keruta.kidi.domain.privacy.AnonymousPresentation
 import net.kigawa.keruta.kidi.domain.privacy.AnonymousProofVerifier
 import net.kigawa.keruta.kidi.domain.privacy.PresentationChallengeRepository
 import net.kigawa.keruta.kidi.domain.privacy.PresentationKeyRepository
+import net.kigawa.keruta.kidi.domain.privacy.RevocationAccumulatorRepository
 import net.kigawa.keruta.kidi.domain.privacy.VerifiedAnonymousProof
 import net.kigawa.kodel.api.err.Res
 
@@ -30,9 +33,10 @@ data class VerifyAnonymousPresentationInput(
  * 匿名提示を検証し、検証済み匿名証明を返す（kidi-privacy.md §4-3 手順 3）。
  *
  * チャレンジの存在・期限・現エポック一致・開示要求との一致を確認したうえで、
- * 現エポックの公開検証材料で proof を検証する。成功時にチャレンジを消費し、
- * 検証結果には主張名だけを残す（属性値は含めない）。検証に失敗した場合は
- * チャレンジを残す。
+ * 現エポックの公開検証材料と現時点の失効アキュムレータで proof を検証する
+ * （失効済み credential や古い witness の提示は失敗する）。成功時にチャレンジを
+ * 消費し、検証結果には主張名・述語名・失効アキュムレータの版だけを残す。
+ * 検証に失敗した場合はチャレンジを残す。
  */
 interface VerifyAnonymousPresentationUseCase {
     suspend fun execute(input: VerifyAnonymousPresentationInput): Res<VerifiedAnonymousProof, KidiErr>
@@ -42,6 +46,7 @@ class VerifyAnonymousPresentationUseCaseImpl(
     private val challengeRepository: PresentationChallengeRepository,
     private val proofVerifier: AnonymousProofVerifier,
     private val keyRepository: PresentationKeyRepository,
+    private val revocationAccumulatorRepository: RevocationAccumulatorRepository,
     private val epochStore: EpochStore,
 ) : VerifyAnonymousPresentationUseCase {
     override suspend fun execute(
@@ -91,7 +96,19 @@ class VerifyAnonymousPresentationUseCaseImpl(
             is Res.Ok -> found.value ?: return Res.Err(PresentationKeyNotFoundErr())
         }
 
-        when (val verified = proofVerifier.verify(verificationKey, challenge, presentation)) {
+        val accumulator = when (val found = revocationAccumulatorRepository.findCurrent(presentation.epoch)) {
+            is Res.Err -> return found.convert()
+            is Res.Ok -> found.value ?: return Res.Err(RevocationAccumulatorNotFoundErr())
+        }
+        if (
+            accumulator.epoch != presentation.epoch ||
+            accumulator.version < 0 ||
+            accumulator.value.isBlank()
+        ) {
+            return Res.Err(RevocationAccumulatorInvalidErr())
+        }
+
+        when (val verified = proofVerifier.verify(verificationKey, challenge, presentation, accumulator)) {
             is Res.Err -> return Res.Err(
                 PresentationProofInvalidErr(
                     verified.err.message ?: "anonymous proof is invalid",
@@ -112,6 +129,7 @@ class VerifyAnonymousPresentationUseCaseImpl(
                 epoch = presentation.epoch,
                 disclosedClaimNames = disclosedNames,
                 satisfiedPredicates = challenge.disclosureRequest.predicates.map { it.name }.distinct(),
+                revocationVersion = accumulator.version,
                 verifiedAtEpochMs = input.currentTimeMs,
             ),
         )

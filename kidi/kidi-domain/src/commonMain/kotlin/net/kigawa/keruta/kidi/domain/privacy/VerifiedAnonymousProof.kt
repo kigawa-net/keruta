@@ -12,6 +12,7 @@ import kotlinx.serialization.Serializable
  * @param epoch 検証したエポック
  * @param disclosedClaimNames 開示された主張名（値は含まない）
  * @param satisfiedPredicates 満たしたことが証明された述語の主張名（値は含まない）
+ * @param revocationVersion 失効確認に使ったアキュムレータの版
  * @param verifiedAtEpochMs 検証時刻（ms）
  */
 @Serializable
@@ -20,5 +21,6 @@ data class VerifiedAnonymousProof(
     val epoch: Long,
     val disclosedClaimNames: List<String>,
     val satisfiedPredicates: List<String> = emptyList(),
+    val revocationVersion: Long = 0L,
     val verifiedAtEpochMs: Long,
 )

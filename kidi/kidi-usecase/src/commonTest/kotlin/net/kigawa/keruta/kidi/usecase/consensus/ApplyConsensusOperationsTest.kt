@@ -18,6 +18,8 @@ import net.kigawa.keruta.kidi.usecase.FakeConsensusStateRepository
 import net.kigawa.keruta.kidi.usecase.FakeCredentialRevocationRepository
 import net.kigawa.keruta.kidi.usecase.FakeEpochStore
 import net.kigawa.keruta.kidi.usecase.FakeOperatorRegistry
+import net.kigawa.keruta.kidi.usecase.FakeRevocationAccumulatorRepository
+import net.kigawa.keruta.kidi.usecase.FakeRevocationAccumulatorUpdater
 import net.kigawa.keruta.kidi.usecase.FakeVerifierBindingRepository
 import net.kigawa.kodel.api.err.Res
 import kotlin.test.Test
@@ -32,12 +34,16 @@ class ApplyConsensusOperationsTest {
     private val operatorRegistry = FakeOperatorRegistry(setOf("op-a", "op-b", "op-c", "op-d"))
     private val verifierBindingRepository = FakeVerifierBindingRepository()
     private val credentialRevocationRepository = FakeCredentialRevocationRepository()
+    private val revocationAccumulatorRepository = FakeRevocationAccumulatorRepository()
+    private val revocationAccumulatorUpdater = FakeRevocationAccumulatorUpdater()
     private val epochStore = FakeEpochStore(initialEpoch = 1L)
     private val useCase = ApplyConsensusOperationsUseCaseImpl(
         consensusStateRepository = stateRepository,
         operatorRegistry = operatorRegistry,
         verifierBindingRepository = verifierBindingRepository,
         credentialRevocationRepository = credentialRevocationRepository,
+        revocationAccumulatorRepository = revocationAccumulatorRepository,
+        revocationAccumulatorUpdater = revocationAccumulatorUpdater,
         epochStore = epochStore,
     )
 
@@ -78,6 +84,10 @@ class ApplyConsensusOperationsTest {
         val revocation = credentialRevocationRepository.findRevocation("credential-2").valueOrThrow()
         assertEquals(1000002L, revocation?.revokedAtEpochMs, "use committedAtEpochMs for determinism")
         assertEquals("compromised", revocation?.reason)
+        val accumulator = revocationAccumulatorRepository.saved[1L]
+        assertTrue(accumulator != null, "revocation accumulator must be updated for the epoch")
+        assertEquals(1L, accumulator.version)
+        assertEquals("credential-2", revocationAccumulatorUpdater.lastAddedCredentialId)
         assertEquals(5L, epochStore.epoch)
     }
 

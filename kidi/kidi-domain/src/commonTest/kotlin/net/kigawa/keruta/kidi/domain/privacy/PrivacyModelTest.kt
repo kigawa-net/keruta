@@ -207,4 +207,38 @@ class PrivacyModelTest {
         assertFalse(json.contains("2010"), json)
         assertEquals(verified, Json.decodeFromString(json))
     }
+
+    @Test
+    fun `RevocationAccumulatorとRevocationWitnessはJSONから等価に戻る`() {
+        val accumulator = RevocationAccumulator(epoch = 2L, version = 1L, value = "acc-2-v1")
+        val witness = RevocationWitness(epoch = 2L, version = 1L, value = "witness-1")
+
+        val accumulatorJson = Json.encodeToString(accumulator)
+        assertTrue(accumulatorJson.contains("\"epoch\":2"), accumulatorJson)
+        assertTrue(accumulatorJson.contains("\"version\":1"), accumulatorJson)
+        assertTrue(accumulatorJson.contains("\"value\":\"acc-2-v1\""), accumulatorJson)
+        assertEquals(accumulator, Json.decodeFromString(accumulatorJson))
+
+        val witnessJson = Json.encodeToString(witness)
+        assertFalse(witnessJson.contains("credentialId"), witnessJson)
+        assertFalse(witnessJson.contains("credentialSecret"), witnessJson)
+        assertEquals(witness, Json.decodeFromString(witnessJson))
+    }
+
+    @Test
+    fun `VerifiedAnonymousProofは失効アキュムレータの版を記録する`() {
+        val verified = VerifiedAnonymousProof(
+            presentationId = PresentationId("presentation-1"),
+            epoch = 2L,
+            disclosedClaimNames = listOf("email_verified"),
+            satisfiedPredicates = emptyList(),
+            revocationVersion = 2L,
+            verifiedAtEpochMs = 1797530400000,
+        )
+
+        val json = Json.encodeToString(verified)
+
+        assertTrue(json.contains("\"revocationVersion\":2"), json)
+        assertEquals(verified, Json.decodeFromString(json))
+    }
 }
