@@ -10,6 +10,8 @@ import net.kigawa.keruta.kidi.usecase.FakeConsensusStateRepository
 import net.kigawa.keruta.kidi.usecase.FakeCredentialRevocationRepository
 import net.kigawa.keruta.kidi.usecase.FakeEpochStore
 import net.kigawa.keruta.kidi.usecase.FakeOperatorRegistry
+import net.kigawa.keruta.kidi.usecase.FakeRevocationAccumulatorRepository
+import net.kigawa.keruta.kidi.usecase.FakeRevocationAccumulatorUpdater
 import net.kigawa.keruta.kidi.usecase.FakeVerifierBindingRepository
 import net.kigawa.kodel.api.err.Res
 import kotlin.test.Test
@@ -40,6 +42,8 @@ class ConsensusMultiNodeIntegrationTest {
         val operatorRegistry = FakeOperatorRegistry(active)
         val bindingRepository = FakeVerifierBindingRepository()
         val revocationRepository = FakeCredentialRevocationRepository()
+        val revocationAccumulatorRepository = FakeRevocationAccumulatorRepository()
+        val revocationAccumulatorUpdater = FakeRevocationAccumulatorUpdater()
         val epochStore = FakeEpochStore(initialEpoch = 1L)
 
         val propose = ProposeConsensusOperationUseCaseImpl(stateRepository, transport, operatorRegistry)
@@ -50,6 +54,8 @@ class ConsensusMultiNodeIntegrationTest {
             operatorRegistry = operatorRegistry,
             verifierBindingRepository = bindingRepository,
             credentialRevocationRepository = revocationRepository,
+            revocationAccumulatorRepository = revocationAccumulatorRepository,
+            revocationAccumulatorUpdater = revocationAccumulatorUpdater,
             epochStore = epochStore,
         )
 

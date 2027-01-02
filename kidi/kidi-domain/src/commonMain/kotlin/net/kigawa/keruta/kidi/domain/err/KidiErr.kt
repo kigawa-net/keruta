@@ -115,6 +115,22 @@ class PresentationPredicateInvalidErr : KidiErr("claim predicate is invalid")
 
 class PresentationPredicateUnsatisfiedErr : KidiErr("claim predicate is not satisfied")
 
+class RevocationAccumulatorInvalidErr : KidiErr("revocation accumulator is invalid")
+
+class RevocationAccumulatorNotFoundErr : KidiErr("revocation accumulator not found")
+
+class RevocationAccumulatorUpdateErr(
+    message: String,
+    cause: Throwable? = null,
+) : KidiErr(message, cause)
+
+class RevocationWitnessInvalidErr : KidiErr("revocation witness is invalid")
+
+class RevocationWitnessGenerationErr(
+    message: String,
+    cause: Throwable? = null,
+) : KidiErr(message, cause)
+
 class CredentialIssuanceRequestInvalidErr : KidiErr("credential issuance request is invalid")
 
 class CredentialIssuanceEpochInvalidErr : KidiErr("credential issuance epoch is not current")

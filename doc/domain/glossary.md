@@ -105,6 +105,8 @@ keruta プロジェクトで使用される主要な用語を定義する。
 | 提示チャレンジ（PresentationChallenge） | 匿名提示のために毎回発行する 1 回限り・期限付きのチャレンジ。`audience` / `requestDigest` / 要求する主張名 / 現エポックに束縛する（[kidi-privacy.md](kidi-privacy.md) §4） |
 | 選択的属性開示 | 検証に必要な主張名だけを開示し、要求外の属性を含めないこと。検証結果には主張名だけを残し属性値は残さない（[kidi-privacy.md](kidi-privacy.md) §5） |
 | 述語開示（ClaimPredicate） | 属性の値を明かさずに「条件を満たすこと」だけを証明する開示。演算子（EQUALS / IN_SET / GREATER_THAN_OR_EQUAL / LESS_THAN_OR_EQUAL）と条件値を要求し、端末は充足判定のうえ proof に証明を含める（[kidi-privacy.md](kidi-privacy.md) §5） |
+| 失効アキュムレータ（RevocationAccumulator） | エポックごとの失効済み credential 集合を圧縮した公開状態（epoch / version / value）。個々の credentialId は含まず、提示者が失効していないことを credentialId を明かさずに証明できるようにする（[kidi-privacy.md](kidi-privacy.md) §6） |
+| 失効 witness（RevocationWitness） | 端末のみが保持する非会員 witness（epoch / version / value）。現版のアキュムレータに対する非会員証明を提示の proof に含めるために使う（[kidi-privacy.md](kidi-privacy.md) §6） |
 
 ---
 

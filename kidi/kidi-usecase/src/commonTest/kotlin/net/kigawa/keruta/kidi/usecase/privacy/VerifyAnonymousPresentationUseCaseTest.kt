@@ -10,6 +10,8 @@ import net.kigawa.keruta.kidi.domain.err.PresentationDisclosureMismatchErr
 import net.kigawa.keruta.kidi.domain.err.PresentationEpochInvalidErr
 import net.kigawa.keruta.kidi.domain.err.PresentationKeyNotFoundErr
 import net.kigawa.keruta.kidi.domain.err.PresentationProofInvalidErr
+import net.kigawa.keruta.kidi.domain.err.RevocationAccumulatorInvalidErr
+import net.kigawa.keruta.kidi.domain.err.RevocationAccumulatorNotFoundErr
 import net.kigawa.keruta.kidi.domain.privacy.AnonymousPresentation
 import net.kigawa.keruta.kidi.domain.privacy.AttributeClaim
 import net.kigawa.keruta.kidi.domain.privacy.ClaimPredicate
@@ -18,10 +20,12 @@ import net.kigawa.keruta.kidi.domain.privacy.PredicateOperator
 import net.kigawa.keruta.kidi.domain.privacy.PresentationChallenge
 import net.kigawa.keruta.kidi.domain.privacy.PresentationContext
 import net.kigawa.keruta.kidi.domain.privacy.PresentationId
+import net.kigawa.keruta.kidi.domain.privacy.RevocationAccumulator
 import net.kigawa.keruta.kidi.usecase.FakeAnonymousProofVerifier
 import net.kigawa.keruta.kidi.usecase.FakeEpochStore
 import net.kigawa.keruta.kidi.usecase.FakePresentationChallengeRepository
 import net.kigawa.keruta.kidi.usecase.FakePresentationKeyRepository
+import net.kigawa.keruta.kidi.usecase.FakeRevocationAccumulatorRepository
 import net.kigawa.kodel.api.err.Res
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -34,11 +38,14 @@ class VerifyAnonymousPresentationUseCaseTest {
     private val challengeRepository = FakePresentationChallengeRepository()
     private val proofVerifier = FakeAnonymousProofVerifier()
     private val keyRepository = FakePresentationKeyRepository(mapOf(3L to "epoch-3-key"))
+    private val accumulator = RevocationAccumulator(epoch = 3L, version = 1L, value = "accumulator-1")
+    private val accumulatorRepository = FakeRevocationAccumulatorRepository(listOf(accumulator))
     private val epochStore = FakeEpochStore(initialEpoch = 3L)
     private val useCase = VerifyAnonymousPresentationUseCaseImpl(
         challengeRepository = challengeRepository,
         proofVerifier = proofVerifier,
         keyRepository = keyRepository,
+        revocationAccumulatorRepository = accumulatorRepository,
         epochStore = epochStore,
     )
 
@@ -94,8 +101,10 @@ class VerifyAnonymousPresentationUseCaseTest {
         assertEquals(1000000L, verified.verifiedAtEpochMs)
         assertTrue(challengeRepository.saved.isEmpty(), "challenge must be consumed")
         assertEquals("epoch-3-key", proofVerifier.lastVerificationKey)
+        assertEquals(1L, verified.revocationVersion)
         assertEquals(challenge, proofVerifier.lastChallenge)
         assertEquals(presentation, proofVerifier.lastPresentation)
+        assertEquals(accumulator, proofVerifier.lastRevocationAccumulator)
         assertEquals(1, proofVerifier.verifyCount)
 
         val json = Json.encodeToString(verified)
@@ -327,5 +336,29 @@ class VerifyAnonymousPresentationUseCaseTest {
         val json = Json.encodeToString(verified)
         assertFalse(json.contains("2008"), json)
         assertFalse(json.contains("jp"), json)
+    }
+
+    @Test
+    fun `現エポックの失効アキュムレータがないとエラーになりチャレンジは残る`() = runTest {
+        seedChallenge()
+        accumulatorRepository.saved.clear()
+
+        val err = useCase.execute(input()).errOrThrow()
+
+        assertTrue(err is RevocationAccumulatorNotFoundErr, "unexpected err: $err")
+        assertTrue(challengeRepository.saved.containsKey("presentation-1"))
+        assertEquals(0, proofVerifier.verifyCount)
+    }
+
+    @Test
+    fun `失効アキュムレータが不整合ならエラーになりチャレンジは残る`() = runTest {
+        seedChallenge()
+        accumulatorRepository.save(accumulator.copy(value = " ")).valueOrThrow()
+
+        val err = useCase.execute(input()).errOrThrow()
+
+        assertTrue(err is RevocationAccumulatorInvalidErr, "unexpected err: $err")
+        assertTrue(challengeRepository.saved.containsKey("presentation-1"))
+        assertEquals(0, proofVerifier.verifyCount)
     }
 }

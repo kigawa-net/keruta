@@ -12,6 +12,9 @@ import net.kigawa.keruta.kidi.domain.consensus.RevokeCredential
 import net.kigawa.keruta.kidi.domain.consensus.RevokeOperator
 import net.kigawa.keruta.kidi.domain.err.CredentialAlreadyRevokedErr
 import net.kigawa.keruta.kidi.domain.err.KidiErr
+import net.kigawa.keruta.kidi.domain.err.RevocationAccumulatorUpdateErr
+import net.kigawa.keruta.kidi.domain.privacy.RevocationAccumulatorRepository
+import net.kigawa.keruta.kidi.domain.privacy.RevocationAccumulatorUpdater
 import net.kigawa.keruta.kidi.domain.revocation.CredentialRevocationRepository
 import net.kigawa.keruta.kidi.domain.revocation.RevocationRecord
 import net.kigawa.keruta.kidi.domain.verifier.VerifierBindingRepository
@@ -41,6 +44,8 @@ class ApplyConsensusOperationsUseCaseImpl(
     private val operatorRegistry: OperatorRegistry,
     private val verifierBindingRepository: VerifierBindingRepository,
     private val credentialRevocationRepository: CredentialRevocationRepository,
+    private val revocationAccumulatorRepository: RevocationAccumulatorRepository,
+    private val revocationAccumulatorUpdater: RevocationAccumulatorUpdater,
     private val epochStore: EpochStore,
 ) : ApplyConsensusOperationsUseCase {
     override suspend fun execute(): Res<ConsensusState, KidiErr> {
@@ -84,14 +89,60 @@ class ApplyConsensusOperationsUseCaseImpl(
             revokedAtEpochMs = committedAtEpochMs,
             reason = operation.reason,
         )
-        return when (val revoked = credentialRevocationRepository.revoke(record)) {
-            is Res.Ok -> Res.Ok(Unit)
+        when (val revoked = credentialRevocationRepository.revoke(record)) {
+            is Res.Ok -> Unit
             // 既に失効済み（ユーザー操作などで先に失効していた）なら目的は達成されている
-            is Res.Err -> if (revoked.err is CredentialAlreadyRevokedErr) {
-                Res.Ok(Unit)
-            } else {
-                revoked.convert()
+            is Res.Err -> if (revoked.err !is CredentialAlreadyRevokedErr) {
+                return revoked.convert()
             }
+        }
+        return updateRevocationAccumulator(operation.credentialId)
+    }
+
+    /**
+     * 確定した失効を現エポックの失効アキュムレータへ反映する（kidi-privacy.md §6）。
+     *
+     * 同じ credentialId の再追加はアップデータの冪等性で同じ状態になるため、
+     * 適用の再試行でもアキュムレータは変わらない。
+     */
+    private fun updateRevocationAccumulator(credentialId: String): Res<Unit, KidiErr> {
+        val epoch = when (val current = epochStore.current()) {
+            is Res.Err -> return current.convert()
+            is Res.Ok -> current.value
+        }
+        val current = when (val found = revocationAccumulatorRepository.findCurrent(epoch)) {
+            is Res.Err -> return found.convert()
+            is Res.Ok -> found.value
+        }
+        if (current != null && (current.epoch != epoch || current.version < 0 || current.value.isBlank())) {
+            return Res.Err(RevocationAccumulatorUpdateErr("stored revocation accumulator is inconsistent"))
+        }
+        val base = current ?: when (val created = revocationAccumulatorUpdater.initial(epoch)) {
+            is Res.Err -> return Res.Err(
+                RevocationAccumulatorUpdateErr(created.err.message ?: "accumulator initial failed", created.err),
+            )
+            is Res.Ok -> created.value
+        }
+        if (base.epoch != epoch || base.version < 0 || base.value.isBlank()) {
+            return Res.Err(RevocationAccumulatorUpdateErr("accumulator updater returned an inconsistent accumulator"))
+        }
+        val updated = when (val added = revocationAccumulatorUpdater.add(base, credentialId)) {
+            is Res.Err -> return Res.Err(
+                RevocationAccumulatorUpdateErr(added.err.message ?: "accumulator update failed", added.err),
+            )
+            is Res.Ok -> added.value
+        }
+        if (
+            updated.epoch != epoch ||
+            updated.version < 0 ||
+            updated.value.isBlank() ||
+            (updated != base && updated.version != base.version + 1)
+        ) {
+            return Res.Err(RevocationAccumulatorUpdateErr("accumulator updater returned an inconsistent accumulator"))
+        }
+        return when (val saved = revocationAccumulatorRepository.save(updated)) {
+            is Res.Err -> saved.convert()
+            is Res.Ok -> Res.Ok(Unit)
         }
     }
 }
